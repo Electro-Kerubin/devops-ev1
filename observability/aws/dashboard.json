@@ -71,7 +71,7 @@
         "annotations": {"horizontal": [{"label": "Alarma 80 %", "value": 80, "color": "#d62728"}]},
         "metrics": [
           ["ContainerInsights", "pod_cpu_utilization_over_pod_limit", "ClusterName", "__CLUSTER__", "Namespace", "sanosysalvos", "PodName", "geolocation-service", {"label": "App (% de su límite)"}],
-          ["...", "postgres", {"label": "Postgres (% de su límite)"}],
+          ["...", "postgres-0", {"label": "Postgres (% de su límite)"}],
           ["ContainerInsights", "node_cpu_utilization", "ClusterName", "__CLUSTER__", {"label": "Nodos"}]
         ]
       }
@@ -83,7 +83,7 @@
         "stat": "Average", "period": 60,
         "metrics": [
           ["ContainerInsights", "pod_memory_utilization_over_pod_limit", "ClusterName", "__CLUSTER__", "Namespace", "sanosysalvos", "PodName", "geolocation-service", {"label": "App (% de su límite)"}],
-          ["...", "postgres", {"label": "Postgres (% de su límite)"}],
+          ["...", "postgres-0", {"label": "Postgres (% de su límite)"}],
           ["ContainerInsights", "node_memory_utilization", "ClusterName", "__CLUSTER__", {"label": "Nodos"}]
         ]
       }
