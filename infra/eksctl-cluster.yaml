@@ -1,0 +1,44 @@
+# Clúster EKS como código.
+#   Crear:  eksctl create cluster -f infra/eksctl-cluster.yaml        (15 a 20 minutos)
+#   Borrar: bash infra/destroy.sh                                     (¡genera costo mientras exista!)
+apiVersion: eksctl.io/v1alpha5
+kind: ClusterConfig
+
+metadata:
+  name: sanosysalvos-eks
+  # La organización de AWS restringe us-east-1 y us-west-2 a servicios globales; us-east-2 no tiene esa limitación
+  region: us-east-2
+  version: "1.35"
+  tags:
+    proyecto: sanosysalvos
+    asignatura: DOY0101
+
+accessConfig:
+  # Permite dar acceso al rol del pipeline con "access entries"
+  authenticationMode: API_AND_CONFIG_MAP
+
+iam:
+  withOIDC: true
+
+managedNodeGroups:
+  - name: ng-app
+    instanceType: t3.large       # Istio, Prometheus, Kiali, Jaeger y CloudWatch Agent no caben en nodos menores
+    desiredCapacity: 2
+    minSize: 2
+    maxSize: 3
+    volumeSize: 30
+    iam:
+      withAddonPolicies:
+        ebs: true                # volúmenes de PostgreSQL (aws-ebs-csi-driver)
+        cloudWatch: true         # métricas y logs (CloudWatchAgentServerPolicy)
+
+addons:
+  - name: vpc-cni
+  - name: coredns
+  - name: kube-proxy
+  - name: metrics-server                       # requerido por el HPA
+  - name: aws-ebs-csi-driver
+  - name: amazon-cloudwatch-observability      # CloudWatch Agent + Fluent Bit (Container Insights y logs)
+    # Sin auto-instrumentación de Application Signals: inyectaría agentes incompatibles con "restricted"
+    configurationValues: |-
+      {"manager": {"applicationSignals": {"autoMonitor": {"monitorAllServices": false}}}}

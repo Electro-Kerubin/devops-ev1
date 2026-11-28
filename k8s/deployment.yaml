@@ -20,6 +20,13 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: geolocation-service
+        app: geolocation-service      # Istio y Kiali agrupan por "app" y "version"
+        version: v1
+      annotations:
+        # El sidecar de Istio fusiona estas métricas con las suyas, así Prometheus las lee aun con mTLS estricto
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8082"
+        prometheus.io/path: /actuator/prometheus
     spec:
       securityContext:
         runAsNonRoot: true
@@ -35,17 +42,8 @@ spec:
           labelSelector:
             matchLabels:
               app.kubernetes.io/name: geolocation-service
-      initContainers:
-        - name: wait-for-postgres
-          image: busybox:1.37
-          command: ["sh", "-c", "until nc -z postgres 5432; do echo esperando-postgres; sleep 2; done"]
-          securityContext:
-            allowPrivilegeEscalation: false
-            capabilities:
-              drop: ["ALL"]
-          resources:
-            requests: { cpu: 10m, memory: 16Mi }
-            limits: { cpu: 50m, memory: 32Mi }
+      # Sin initContainer de espera: con el sidecar la conexión TCP se acepta localmente aunque
+      # Postgres no esté listo. La espera la cubren la startupProbe y los reinicios.
       containers:
         - name: geolocation-service
           image: sanosysalvos/geolocation-service:latest   # kustomize lo reemplaza con el tag = SHA del commit
@@ -73,16 +71,16 @@ spec:
             capabilities:
               drop: ["ALL"]
           startupProbe:                  # da hasta 2 min para el arranque (Flyway + JPA)
-            httpGet: { path: /actuator/health, port: http }
+            httpGet: { path: /actuator/health/liveness, port: http }
             periodSeconds: 5
             failureThreshold: 24
-          readinessProbe:                # saca la réplica del Service si falla
-            httpGet: { path: /actuator/health, port: http }
+          readinessProbe:                # saca la réplica del Service si falla (incluye la base de datos)
+            httpGet: { path: /actuator/health/readiness, port: http }
             periodSeconds: 10
             timeoutSeconds: 3
             failureThreshold: 3
-          livenessProbe:                 # reinicia el contenedor si queda colgado
-            httpGet: { path: /actuator/health, port: http }
+          livenessProbe:                 # reinicia el contenedor si queda colgado (sin dependencias externas)
+            httpGet: { path: /actuator/health/liveness, port: http }
             periodSeconds: 20
             timeoutSeconds: 3
             failureThreshold: 3

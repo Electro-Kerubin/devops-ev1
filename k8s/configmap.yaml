@@ -9,3 +9,5 @@ data:
   DB_USER: postgres
   POSTGRES_DB: geolocation_db
   POSTGRES_USER: postgres
+  # Logs estructurados (un JSON por línea) para filtrarlos en CloudWatch Logs
+  LOGGING_STRUCTURED_FORMAT_CONSOLE: logstash

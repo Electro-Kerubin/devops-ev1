@@ -1,0 +1,143 @@
+{
+  "start": "-PT6H",
+  "widgets": [
+    {
+      "type": "text", "x": 0, "y": 0, "width": 24, "height": 2,
+      "properties": {
+        "markdown": "# Sanosysalvos · Dashboard DevOps (geolocation-service)\nEntrega (CI/CD) · Calidad · Recursos · Errores · Disponibilidad. Lo publica el pipeline en cada despliegue."
+      }
+    },
+    {
+      "type": "metric", "x": 0, "y": 2, "width": 6, "height": 4,
+      "properties": {
+        "title": "Tiempo del último despliegue (s)", "region": "__REGION__", "view": "singleValue",
+        "stat": "Maximum", "period": 60,
+        "metrics": [["Sanosysalvos/CICD", "DeploymentDurationSeconds", "Service", "geolocation-service", "Environment", "production", {"label": "Duración"}]]
+      }
+    },
+    {
+      "type": "metric", "x": 6, "y": 2, "width": 6, "height": 4,
+      "properties": {
+        "title": "Lead time: commit a producción (s)", "region": "__REGION__", "view": "singleValue",
+        "stat": "Maximum", "period": 60,
+        "metrics": [["Sanosysalvos/CICD", "LeadTimeSeconds", "Service", "geolocation-service", "Environment", "production", {"label": "Lead time"}]]
+      }
+    },
+    {
+      "type": "metric", "x": 12, "y": 2, "width": 6, "height": 4,
+      "properties": {
+        "title": "Despliegues exitosos (rango)", "region": "__REGION__", "view": "singleValue",
+        "stat": "Sum", "period": 300, "setPeriodToTimeRange": true,
+        "metrics": [["Sanosysalvos/CICD", "DeploymentSuccess", "Service", "geolocation-service", "Environment", "production", {"label": "Exitosos", "color": "#2ca02c"}]]
+      }
+    },
+    {
+      "type": "metric", "x": 18, "y": 2, "width": 6, "height": 4,
+      "properties": {
+        "title": "Despliegues fallidos (rango)", "region": "__REGION__", "view": "singleValue",
+        "stat": "Sum", "period": 300, "setPeriodToTimeRange": true,
+        "metrics": [["Sanosysalvos/CICD", "DeploymentFailure", "Service", "geolocation-service", "Environment", "production", {"label": "Fallidos", "color": "#d62728"}]]
+      }
+    },
+    {
+      "type": "metric", "x": 0, "y": 6, "width": 12, "height": 6,
+      "properties": {
+        "title": "Tiempo de despliegue y lead time", "region": "__REGION__", "view": "timeSeries",
+        "stat": "Maximum", "period": 60,
+        "metrics": [
+          ["Sanosysalvos/CICD", "DeploymentDurationSeconds", "Service", "geolocation-service", "Environment", "production", {"label": "Duración del despliegue (s)"}],
+          [".", "LeadTimeSeconds", ".", ".", ".", ".", {"label": "Lead time (s)", "yAxis": "right"}]
+        ]
+      }
+    },
+    {
+      "type": "metric", "x": 12, "y": 6, "width": 12, "height": 6,
+      "properties": {
+        "title": "Cobertura de pruebas (%)", "region": "__REGION__", "view": "timeSeries",
+        "stat": "Average", "period": 60,
+        "yAxis": {"left": {"min": 0, "max": 100}},
+        "annotations": {"horizontal": [{"label": "Mínimo exigido 80 %", "value": 80, "color": "#d62728"}]},
+        "metrics": [
+          ["Sanosysalvos/CICD", "CoverageLine", "Service", "geolocation-service", "Environment", "production", {"label": "Líneas"}],
+          [".", "CoverageBranch", ".", ".", ".", ".", {"label": "Ramas"}]
+        ]
+      }
+    },
+    {
+      "type": "metric", "x": 0, "y": 12, "width": 12, "height": 6,
+      "properties": {
+        "title": "Uso de CPU (%)", "region": "__REGION__", "view": "timeSeries",
+        "stat": "Average", "period": 60,
+        "annotations": {"horizontal": [{"label": "Alarma 80 %", "value": 80, "color": "#d62728"}]},
+        "metrics": [
+          ["ContainerInsights", "pod_cpu_utilization_over_pod_limit", "ClusterName", "__CLUSTER__", "Namespace", "sanosysalvos", "PodName", "geolocation-service", {"label": "App (% de su límite)"}],
+          ["...", "postgres", {"label": "Postgres (% de su límite)"}],
+          ["ContainerInsights", "node_cpu_utilization", "ClusterName", "__CLUSTER__", {"label": "Nodos"}]
+        ]
+      }
+    },
+    {
+      "type": "metric", "x": 12, "y": 12, "width": 12, "height": 6,
+      "properties": {
+        "title": "Uso de memoria (%)", "region": "__REGION__", "view": "timeSeries",
+        "stat": "Average", "period": 60,
+        "metrics": [
+          ["ContainerInsights", "pod_memory_utilization_over_pod_limit", "ClusterName", "__CLUSTER__", "Namespace", "sanosysalvos", "PodName", "geolocation-service", {"label": "App (% de su límite)"}],
+          ["...", "postgres", {"label": "Postgres (% de su límite)"}],
+          ["ContainerInsights", "node_memory_utilization", "ClusterName", "__CLUSTER__", {"label": "Nodos"}]
+        ]
+      }
+    },
+    {
+      "type": "metric", "x": 0, "y": 18, "width": 8, "height": 6,
+      "properties": {
+        "title": "Errores y advertencias registrados", "region": "__REGION__", "view": "timeSeries",
+        "stat": "Sum", "period": 60,
+        "metrics": [
+          ["Sanosysalvos/App", "ErrorLogCount", {"label": "ERROR", "color": "#d62728"}],
+          [".", "WarnLogCount", {"label": "WARN", "color": "#ff7f0e"}]
+        ]
+      }
+    },
+    {
+      "type": "metric", "x": 8, "y": 18, "width": 8, "height": 6,
+      "properties": {
+        "title": "Tasa de error 5xx en la verificación del despliegue (%)", "region": "__REGION__", "view": "timeSeries",
+        "stat": "Maximum", "period": 60,
+        "annotations": {"horizontal": [{"label": "Máximo 5 %: rollback", "value": 5, "color": "#d62728"}]},
+        "metrics": [["Sanosysalvos/CICD", "PostDeployErrorRate", "Service", "geolocation-service", "Environment", "production", {"label": "5xx %"}]]
+      }
+    },
+    {
+      "type": "metric", "x": 16, "y": 18, "width": 8, "height": 6,
+      "properties": {
+        "title": "Disponibilidad: réplicas y reinicios", "region": "__REGION__", "view": "timeSeries",
+        "period": 60,
+        "metrics": [
+          ["ContainerInsights", "service_number_of_running_pods", "ClusterName", "__CLUSTER__", "Namespace", "sanosysalvos", "Service", "geolocation-service", {"label": "Réplicas en ejecución", "stat": "Minimum"}],
+          ["ContainerInsights", "pod_number_of_container_restarts", "ClusterName", "__CLUSTER__", "Namespace", "sanosysalvos", "PodName", "geolocation-service", {"label": "Reinicios", "stat": "Maximum", "yAxis": "right"}]
+        ]
+      }
+    },
+    {
+      "type": "alarm", "x": 0, "y": 24, "width": 24, "height": 3,
+      "properties": {
+        "title": "Estado de las alarmas",
+        "alarms": [
+          "arn:aws:cloudwatch:__REGION__:__ACCOUNT__:alarm:sanosysalvos-disponibilidad",
+          "arn:aws:cloudwatch:__REGION__:__ACCOUNT__:alarm:sanosysalvos-errores-log",
+          "arn:aws:cloudwatch:__REGION__:__ACCOUNT__:alarm:sanosysalvos-reinicios",
+          "arn:aws:cloudwatch:__REGION__:__ACCOUNT__:alarm:sanosysalvos-cpu-aplicacion",
+          "arn:aws:cloudwatch:__REGION__:__ACCOUNT__:alarm:sanosysalvos-cpu-nodos"
+        ]
+      }
+    },
+    {
+      "type": "log", "x": 0, "y": 27, "width": 24, "height": 8,
+      "properties": {
+        "title": "Últimos errores y advertencias de la aplicación", "region": "__REGION__", "view": "table",
+        "query": "SOURCE '/aws/containerinsights/__CLUSTER__/application' | fields @timestamp, log_processed.level, log_processed.logger_name, log_processed.message | filter kubernetes.namespace_name = 'sanosysalvos' and log_processed.level in ['ERROR','WARN'] | sort @timestamp desc | limit 30"
+      }
+    }
+  ]
+}
