@@ -1,37 +1,75 @@
 # Sanosysalvos - Geolocation Service
 
 Microservicio de geolocalización de la plataforma Sanosysalvos (Spring Boot 4.1, Java 21, PostgreSQL, JWT).
-Este repositorio incluye el **pipeline CI/CD completo en GitHub Actions**, contenerización, orquestación (Docker Compose y Kubernetes) y controles de calidad y seguridad (Evaluación Parcial 2, DOY0101 - Ingeniería DevOps).
+El repositorio incluye el **pipeline CI/CD en GitHub Actions**, el despliegue en **Kubernetes sobre AWS (EKS)** con **observabilidad automatizada** y las **políticas de cumplimiento** que detienen el pipeline ante fallas críticas.
 
-## Tabla de contenidos
+Evaluación Parcial 3 de DOY0101 - Ingeniería DevOps (DuocUC). El detalle de la integración, las decisiones y la evidencia están en el **[informe](docs/informe.md)**.
 
-1. [Resumen y mapa de la rúbrica](#1-resumen-y-mapa-de-la-rúbrica)
-2. [Quick start](#2-quick-start)
-3. [Contenerización (Dockerfile multi-stage)](#3-contenerización-dockerfile-multi-stage)
+> El repositorio de la imagen y algunas carpetas usan el nombre `sanosysalvos-imagenes-service`; el servicio que contiene es `geolocation-service`.
+
+## Contenido
+
+1. [Mapa de la rúbrica](#1-mapa-de-la-rúbrica)
+2. [Arquitectura](#2-arquitectura)
+3. [Ejecución local](#3-ejecución-local)
 4. [Pipeline CI/CD](#4-pipeline-cicd)
-5. [Calidad: pruebas y cobertura](#5-calidad-pruebas-y-cobertura)
-6. [Seguridad: análisis, bloqueos y alertas](#6-seguridad-análisis-bloqueos-y-alertas)
-7. [Orquestación y escalabilidad](#7-orquestación-y-escalabilidad)
-8. [Trazabilidad: del commit a producción](#8-trazabilidad-del-commit-a-producción)
-9. [Configuración requerida en GitHub](#9-configuración-requerida-en-github)
-10. [Estrategia de ramas (GitFlow)](#10-estrategia-de-ramas-gitflow)
+5. [Observabilidad](#5-observabilidad)
+6. [Cumplimiento y bloqueos](#6-cumplimiento-y-bloqueos)
+7. [Despliegue en AWS paso a paso](#7-despliegue-en-aws-paso-a-paso)
+8. [Contenedores y orquestación](#8-contenedores-y-orquestación)
+9. [Trazabilidad](#9-trazabilidad)
+10. [Estrategia de ramas](#10-estrategia-de-ramas)
 11. [Equipo y uso de IA](#11-equipo-y-uso-de-ia)
 
 ---
 
-## 1. Resumen y mapa de la rúbrica
+## 1. Mapa de la rúbrica
 
-| IE | Qué se pide | Dónde está implementado |
+| IE | Qué se pide | Dónde está |
 |---|---|---|
-| **IE1** Contenedores | Dockerfile + build de imagen en el pipeline | [`Dockerfile`](Dockerfile) multi-stage (dependencias → test → compile → prod), usuario no-root, healthcheck, labels OCI; jobs `build-image`, `scan-image` y `publish-image` |
-| **IE2** Pruebas automatizadas | Pruebas unitarias en el pipeline según políticas de calidad | 79 pruebas JUnit/Mockito/MockMvc, JaCoCo con **umbral mínimo de 80 %** que rompe el build; jobs `test` y etapa `test` del Dockerfile |
-| **IE3** Seguridad y escalabilidad | Dependabot + Snyk/SonarQube; alertas o bloqueos | Dependabot ([`dependabot.yml`](.github/dependabot.yml)), Snyk (dependencias e imagen), SonarCloud con quality gate; todos **bloquean**; issue automático de alerta; límites de recursos y HPA |
-| **IE4** Despliegue y trazabilidad | Despliegue automático en entorno simulado + README | Job `deploy` (Docker Compose, entornos `staging`/`production`), imagen etiquetada con el SHA del commit y verificada tras el despliegue |
-| **IE5** Orquestación | Kubernetes o Docker Compose | [`docker-compose.yml`](docker-compose.yml) (réplicas + balanceador) **y** [`k8s/`](k8s) (Deployment, HPA, PDB, NetworkPolicy, StatefulSet) |
+| **IE1** Monitoreo y logs | Logs, métricas de uso, errores y disponibilidad | Micrometer + Prometheus, Grafana, Kiali, Jaeger; CloudWatch Logs y alarmas ([sección 5](#5-observabilidad)) |
+| **IE2** Despliegue orquestado en la nube | Kubernetes con observabilidad automatizada | [`infra/`](infra), [`k8s/`](k8s), [`observability/`](observability), job `deploy-eks` |
+| **IE3** Dashboards y métricas | Tiempo de despliegue, cobertura, recursos y errores, integrados al CI/CD | [`dashboard.json`](observability/aws/dashboard.json), [`publish-metrics.sh`](scripts/publish-metrics.sh) |
+| **IE4** Documentación | Integración y decisiones que permite | Este README y el [informe](docs/informe.md) |
+| **IE5** Cumplimiento | Políticas automatizadas | SonarCloud, Snyk, gitleaks, [auditoría propia](scripts/audit_compliance.py), [ruleset de ramas](.github/rulesets/main-develop.json), Dependabot |
+| **IE6** Detención ante fallas | El pipeline se interrumpe y protege producción | Gates encadenados, aprobación de `production`, smoke test, gate de errores y rollback |
 
 ---
 
-## 2. Quick start
+## 2. Arquitectura
+
+```mermaid
+flowchart LR
+    U[Cliente] --> LB[Balanceador AWS]
+    subgraph EKS["Amazon EKS · 2 nodos t3.large"]
+        subgraph IS["istio-system"]
+            GW[Istio Ingress Gateway]
+            PR[Prometheus]
+            GR[Grafana]
+            KI[Kiali]
+            JA[Jaeger]
+        end
+        subgraph NS["namespace sanosysalvos · Pod Security restricted · mTLS estricto"]
+            APP["geolocation-service ×2-6<br/>app + sidecar"]
+            DB[("PostgreSQL<br/>app + sidecar · volumen EBS")]
+        end
+        CWA[CloudWatch Agent + Fluent Bit]
+    end
+    LB --> GW --> APP --> DB
+    PR -. métricas .-> APP
+    PR -. métricas .-> DB
+    GR --> PR
+    KI --> PR
+    APP -. trazas .-> JA
+    CWA -. logs y métricas .-> CW[(CloudWatch<br/>Logs · Alarmas · Dashboard)]
+    CW --> SNS[SNS: correo]
+    GH[GitHub Actions] -- OIDC --> EKS
+    GH -- métricas del pipeline --> CW
+```
+
+---
+
+## 3. Ejecución local
 
 Requisitos: Java 21, Maven 3.9+, Docker con Compose v2.
 
@@ -39,223 +77,203 @@ Requisitos: Java 21, Maven 3.9+, Docker con Compose v2.
 # Compilar, probar y verificar cobertura (mismo comando que usa el pipeline)
 mvn clean verify
 
-# Levantar todo el stack (gateway nginx + 2 réplicas + PostgreSQL)
+# Levantar todo (gateway nginx + 2 réplicas + PostgreSQL)
 docker compose up -d --build --wait
 
-# Escalar a 4 réplicas sin tiempo de caída
-APP_REPLICAS=4 docker compose up -d --no-build --wait
-
-# Probar el despliegue (health, seguridad JWT, CRUD, GeoJSON)
+# Probar: salud, seguridad JWT, CRUD y GeoJSON
 bash scripts/smoke-test.sh http://localhost:8082
+
+# Generar tráfico y ver las métricas de una réplica
+bash scripts/generate-traffic.sh http://localhost:8082 30
+docker compose exec geolocation-service wget -qO- http://localhost:8082/actuator/prometheus
+
+# Auditoría de cumplimiento (requiere kubectl, Python y PyYAML)
+bash scripts/audit-compliance.sh
 
 # Apagar y borrar datos
 docker compose down -v
 ```
 
-La configuración se parametriza con variables de entorno (ver [`.env.example`](.env.example)). Los valores por defecto son **solo para desarrollo**.
-
----
-
-## 3. Contenerización (Dockerfile multi-stage)
-
-```
-dependencies ─> test ─> compile ─> prod
- (cache .m2)   (mvn test) (mvn package) (JRE alpine + JAR)
-```
-
-| Decisión | Motivo |
-|---|---|
-| Etapa `dependencies` separada | Las dependencias se cachean en una capa: si solo cambia el código, no se vuelven a descargar |
-| Etapa `test` antes de `compile` | **Si una prueba falla, la imagen no se construye** (calidad también a nivel de imagen) |
-| Imagen final `eclipse-temurin:21-jre-alpine` | Solo JRE + JAR: sin Maven, sin código fuente, superficie de ataque mínima |
-| `apk upgrade` en la etapa final | Aplica en cada build los parches de seguridad del sistema operativo ya publicados, sin esperar una imagen base nueva (caso real: CVE crítico de `openssl` detectado por Snyk Container) |
-| Usuario `10001:10001` (no-root) | Principio de mínimo privilegio; UID numérico para que Kubernetes pueda verificar `runAsNonRoot` |
-| `HEALTHCHECK` sobre `/actuator/health` | Docker y Compose conocen el estado real de la app |
-| `MaxRAMPercentage=75` | La JVM respeta el límite de memoria del contenedor |
-| Labels OCI (`revision`, `created`, `version`) | Trazabilidad: toda imagen declara el commit que la originó |
-| [`.dockerignore`](.dockerignore) | Contexto de build pequeño y sin secretos |
+La configuración se parametriza con variables de entorno (ver [`.env.example`](.env.example)). La clave JWT de ejemplo de Compose es **solo para desarrollo**: la aplicación no tiene valor por defecto.
 
 ---
 
 ## 4. Pipeline CI/CD
 
-Archivo: [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml). Se ejecuta en `push` a `main` y `develop`, y en Pull Requests hacia ambas.
+Archivo: [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml). Se ejecuta en `push` y Pull Requests a `main` y `develop`, y manualmente (`workflow_dispatch`).
 
 ```mermaid
 flowchart LR
-    A[snyk-scan<br/>SCA dependencias] --> C
-    B[test<br/>JUnit + JaCoCo 80%] --> C[sonar-analysis<br/>SAST + quality gate]
-    C --> E[build-image<br/>construir]
-    D[validate-k8s<br/>kustomize + kubeconform] --> E
-    E --> S[scan-image<br/>Snyk Container]
-    S --> P[publish-image<br/>push a DockerHub]
-    P --> F[deploy<br/>staging / production]
-    F -. falla cualquier etapa .-> G[notify-failure<br/>issue de alerta]
+    A[snyk-scan] --> C
+    B[test<br/>JaCoCo 80 %] --> C[sonar-analysis]
+    C --> E[build-image]
+    D[validate-k8s] --> E
+    S1[secret-scan<br/>gitleaks] --> E
+    S2[policy-audit] --> E
+    E --> F[scan-image] --> G[publish-image] --> H[deploy<br/>staging] --> I{{Aprobación}} --> J[deploy-eks<br/>production]
+    J -- smoke test o errores > 5 % --> R[Rollback automático]
+    J --> M[(Métricas y dashboard)]
 ```
 
-| # | Job | Qué hace | Bloquea si... |
-|---|---|---|---|
-| 1 | `snyk-scan` | Escaneo SCA de dependencias Maven | Hay vulnerabilidad de severidad **high** o superior |
-| 2 | `test` | `mvn verify`: pruebas + reporte y regla JaCoCo | Falla una prueba o la cobertura de líneas es **< 80 %** |
-| 3 | `sonar-analysis` | Análisis estático en SonarCloud y espera del quality gate (`sonar.qualitygate.wait`) **en Pull Requests**, que es donde el plan gratuito permite leer el veredicto. En los `push` a `develop` y `main` el análisis se sube a SonarCloud pero no se espera el gate; como esas ramas solo reciben código mediante PRs, ya pasó por el gate. Con *branch protection* esto es equivalente a exigirlo | El quality gate de Sonar no se cumple |
-| 4 | `validate-k8s` | Renderiza `k8s/` con kustomize y valida el esquema con kubeconform (modo estricto) | Un manifiesto es inválido |
-| 5 | `build-image` | Construye la imagen (ejecuta las pruebas del Dockerfile) y la exporta como artefacto | Falla una prueba o el build |
-| 6 | `scan-image` | Carga esa misma imagen y la escanea con Snyk Container | Vulnerabilidad **critical** en la imagen |
-| 7 | `publish-image` | Etiqueta y publica en DockerHub **la imagen ya escaneada** (solo en `push`) | Falla el login o el push |
-| 8 | `deploy` | Despliega con Docker Compose en el runner, verifica trazabilidad, smoke test y escalado | Cualquier verificación falla |
-| 9 | `notify-failure` | Abre un issue con el commit, el enlace a la ejecución y los jobs fallidos | (Se ejecuta solo si algo falló en un `push`) |
-
-Detalles de diseño:
-
-- **Construir, escanear y publicar son jobs separados y consecutivos:** la imagen viaja como artefacto entre ellos, de modo que lo que se escanea es byte a byte lo que se publica. Cada etapa tiene su propio estado y log.
-- **Gates encadenados con `needs`:** una etapa solo corre si las anteriores pasaron; la publicación de la imagen y el despliegue quedan protegidos por todos los controles.
-- **Paralelismo:** `snyk-scan`, `test` y `validate-k8s` corren en paralelo para acortar el tiempo total.
-- **Cachés:** dependencias Maven (`setup-java`), caché de Sonar y caché de capas Docker (`type=gha`).
-- **Permisos mínimos:** el workflow parte con `contents: read`; solo `notify-failure` recibe `issues: write`.
-- **`concurrency`:** en PRs se cancela la ejecución anterior; en `main`/`develop` nunca se cancela un despliegue en curso.
-- **Artefactos:** `snyk-report`, `snyk-container-report`, `jacoco-report` y `surefire-reports` quedan adjuntos a cada ejecución.
-
----
-
-## 5. Calidad: pruebas y cobertura
-
-**Política de calidad:** la cobertura de líneas debe ser **>= 80 %**; el umbral está en el `pom.xml` (`jacoco.minimum.coverage`) y la regla `jacoco:check` rompe `mvn verify` si no se cumple. Cobertura actual: **~98 %** (79 pruebas).
-
-| Capa | Pruebas | Casos críticos cubiertos |
+| Job | Qué hace | Detiene el pipeline si... |
 |---|---|---|
-| Servicios (`CoordenadaService`, `ComunaService`, `RegionService`, `MapaDeCalorService`) | JUnit 5 + Mockito | Éxito, recurso inexistente (404), integridad referencial (comuna/región inexistente), `delete` sin borrar si no existe, fallo SQL tolerado al actualizar el reporte |
-| Seguridad (`JwtFilter`) | Unitarias | Sin header, token válido, expirado, firmado con otra clave, malformado |
-| Controladores (REST + seguridad real) | `@WebMvcTest` + MockMvc | Sin token → 403, token inválido → 401, validación de entrada → 400 con detalle por campo, 201/204, GeoJSON con orden `[lon, lat]`, decodificación de geohash |
+| `snyk-scan` | Vulnerabilidades en dependencias | Severidad **high** o superior |
+| `test` | Pruebas y cobertura | Falla una prueba o la cobertura de líneas es **< 80 %** |
+| `sonar-analysis` | Análisis estático y quality gate (en Pull Requests) | No se cumple el quality gate |
+| `validate-k8s` | Renderiza `k8s/` y valida esquemas, incluidos los CRDs de Istio | Un manifiesto es inválido |
+| `secret-scan` | gitleaks sobre todo el historial | Se detecta un secreto |
+| `policy-audit` | 13 controles de cumplimiento | Falla cualquier control |
+| `build-image` | Construye la imagen (con pruebas) | Falla el build |
+| `scan-image` | Snyk Container | Vulnerabilidad **critical** |
+| `publish-image` | Publica la imagen ya escaneada | Falla el push |
+| `deploy` | Staging con Docker Compose: trazabilidad, smoke test, métricas y escalado | Falla cualquier verificación |
+| `deploy-eks` | Observabilidad, despliegue en EKS, smoke test y gate de errores | Falla cualquier paso (hace **rollback**) |
+| `notify-failure` | Abre un issue con los jobs fallidos | (Solo se ejecuta ante fallas fuera de un PR) |
 
-Reportes: HTML/XML/CSV en `target/site/jacoco/` (artefacto `jacoco-report` en cada ejecución). `lombok.config` marca el código generado por Lombok para que no infle ni distorsione la cobertura.
-
----
-
-## 6. Seguridad: análisis, bloqueos y alertas
-
-| Capa | Herramienta | Momento | Acción ante fallo |
-|---|---|---|---|
-| Dependencias (SCA, continuo) | **Dependabot** (Maven, Docker, GitHub Actions; semanal) | Fuera del pipeline | Abre PRs automáticos con parches. Las imágenes base no saltan de versión mayor (se permanece en Java 21 LTS) y las acciones de GitHub llegan agrupadas en un solo PR |
-| Dependencias (SCA, en cada cambio) | **Snyk** `--severity-threshold=high` | Job 1 | **Bloquea** el pipeline |
-| Código fuente (SAST) | **SonarCloud** + quality gate | Job 3 | **Bloquea** el pipeline |
-| Imagen y sistema base | **Snyk Container** `--severity-threshold=critical` | Job `scan-image`, antes de publicar | **Bloquea** la publicación |
-| Manifiestos K8s | kubeconform `-strict` | Job 4 | **Bloquea** el pipeline |
-| Secretos | GitHub Secrets; credenciales efímeras en el despliegue | Job 6 | n/a |
-
-**Bloqueos:** además de los gates del pipeline, se recomienda activar *branch protection* (ver [sección 9](#9-configuración-requerida-en-github)) para que ningún PR se pueda mezclar en `main` con checks en rojo.
-
-**Alertas:** cuando un `push` a `main` o `develop` falla, el job `notify-failure` abre automáticamente un **issue** que lista el commit, los jobs fallidos y el enlace a la ejecución. GitHub además notifica por correo a los participantes del repositorio.
-
-**Gestión de vulnerabilidades (caso real de este proyecto):** la primera ejecución de Snyk bloqueó el pipeline con 33 hallazgos (7 críticos, 26 altos) en Spring Boot 3.5.16 (Tomcat, Spring Framework, Spring Security, Jackson, Micrometer). La línea 3.5 ya no recibe correcciones (`spring-framework` 6.2.19 es la última 6.2), por lo que la remediación fue **migrar a Spring Boot 4.1.2** en lugar de silenciar alertas. Además se reemplazó `jjwt-jackson` por `jjwt-gson`, lo que elimina del classpath Jackson 2 (9 avisos propios). Tras la migración Snyk bajó de 33 a 2 hallazgos, que se trataron así:
-
-| Hallazgo | Tratamiento |
-|---|---|
-| Jackson 3 `databind` 3.1.7, deserialización insegura (**crítico**, vía Flyway) | **Corregido:** se fija `jackson-bom.version` en 3.1.8 en el `pom.xml` |
-| `jaxb-core` 4.0.9, XXE (**alto**, vía Hibernate) | **Excepción documentada** en [`.snyk`](.snyk): no existe versión corregida (4.0.9 es la última) y no es alcanzable, porque la API solo procesa JSON y JAXB únicamente lee mapeos propios de Hibernate. **Vence el 2027-01-31** y debe revisarse; Dependabot propondrá la actualización en cuanto se publique un parche |
-
-La política `.snyk` solo permite excepciones con razón y vencimiento, y el umbral `high` del pipeline sigue bloqueando cualquier otro hallazgo.
-
-**Gobernanza adicional:**
-- Si falta un token de seguridad, el job **falla explícitamente** (nunca se omite el análisis en silencio).
-- El despliegue genera `JWT_SECRET` y la contraseña de BD **aleatorios por ejecución** y los enmascara en los logs.
-- Contenedores sin privilegios: `cap_drop: ALL`, `no-new-privileges`, sistema de archivos de solo lectura (`read_only` + `tmpfs /tmp`), BD sin puertos publicados.
+La imagen se construye, escanea y publica en jobs separados y viaja como artefacto: lo escaneado es exactamente lo publicado.
 
 ---
 
-## 7. Orquestación y escalabilidad
+## 5. Observabilidad
 
-### Docker Compose ([`docker-compose.yml`](docker-compose.yml))
+El monitoreo responde si el sistema funciona; la observabilidad permite explicar por qué no. Se cubren sus tres pilares:
 
+| Pilar / necesidad | Herramienta | Cómo se ve |
+|---|---|---|
+| Métricas de uso (aplicación y JVM) | Micrometer → `/actuator/prometheus` → Prometheus | Grafana, Prometheus |
+| Métricas de tráfico (RPS, latencia, códigos) | Sidecars de Istio | Kiali, Grafana |
+| Uso de CPU y memoria | CloudWatch Container Insights | Dashboard CloudWatch |
+| Logs centralizados (JSON) | Fluent Bit → CloudWatch Logs (retención 7 días) | `/aws/containerinsights/sanosysalvos-eks/application` |
+| Errores | Filtros de métrica sobre logs `ERROR` y `WARN` | Dashboard y alarma |
+| Disponibilidad | Sondas de Kubernetes y réplicas en ejecución | Dashboard y alarma |
+| Trazas distribuidas | Istio → Jaeger | `istioctl dashboard jaeger` |
+| Pipeline (duración, lead time, fallos, cobertura) | `publish-metrics.sh` → CloudWatch | Dashboard CloudWatch |
+
+**Alarmas** (a SNS, tema `NotificacionPorCorreo`): CPU de nodos ≥ 80 %, CPU de la aplicación ≥ 80 % de su límite, 3 o más reinicios, menos de 2 réplicas y 5 o más errores en 5 minutos.
+
+Las consolas **no se exponen a internet**: se abren con `istioctl dashboard kiali|grafana|prometheus|jaeger`.
+
+---
+
+## 6. Cumplimiento y bloqueos
+
+| Política | Herramienta | Momento |
+|---|---|---|
+| Dependencias sin vulnerabilidades altas | Snyk, Dependabot | Cada cambio y semanalmente |
+| Calidad y seguridad del código | SonarCloud (quality gate) | Pull Requests |
+| Cobertura mínima 80 % | JaCoCo | Cada cambio |
+| Sin secretos en el repositorio | gitleaks ([política](.gitleaks.toml)) | Cada cambio, todo el historial |
+| Imágenes sin vulnerabilidades críticas | Snyk Container | Antes de publicar |
+| Configuración segura | [`audit_compliance.py`](scripts/audit_compliance.py) | Cada cambio |
+| Nadie escribe directo en `main` o `develop` | [Ruleset](.github/rulesets/main-develop.json): PR, 1 aprobación, checks obligatorios, sin force push | Siempre |
+| Producción requiere autorización | Environment `production` | Antes de desplegar en EKS |
+
+Controles de la auditoría: C01 versiones fijas · C02 requests y limits · C03 sin privilegios · C04 sondas · C05 sin secretos en manifiestos · C06 secretos solo por entorno · C07 imagen no-root · C08 excepciones vigentes · C09 workflows con permisos mínimos · C10 Dependabot · C11 mTLS estricto · C12 ruleset coherente con el pipeline · C13 protección de ramas activa.
+
+**Excepción documentada:** `jaxb-core` 4.0.9 (XXE, alto) en [`.snyk`](.snyk), sin versión corregida y no alcanzable; vence el 2027-01-31 y la auditoría falla cuando expire.
+
+---
+
+## 7. Despliegue en AWS paso a paso
+
+Requisitos: AWS CLI con un usuario IAM que pueda usar EKS, `eksctl`, `kubectl`. La región es **us-east-2** (la política de la organización solo permite allí estos servicios).
+
+> El clúster **genera costo mientras exista** (aproximadamente US$0,35 por hora). Al terminar, ejecutar `bash infra/destroy.sh`.
+
+```bash
+# 1. Crear el clúster (15 a 20 minutos)
+eksctl create cluster -f infra/eksctl-cluster.yaml
+
+# 2. Dar acceso a GitHub Actions por OIDC (una sola vez)
+bash infra/bootstrap-aws.sh
 ```
-cliente ─> gateway (nginx, :8082) ─> geolocation-service (N réplicas) ─> postgres
+
+3. En GitHub, **Settings → Secrets and variables → Actions**:
+
+| Tipo | Nombre | Valor |
+|---|---|---|
+| Secret | `SYNK` | Token de Snyk |
+| Secret | `TOKENINGDEVOPS` | Token de SonarCloud |
+| Secret | `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`, `DOCKERHUB_REPONAME` | Cuenta y repositorio de DockerHub (público) |
+| Variable | `AWS_ROLE_ARN`, `AWS_REGION`, `EKS_CLUSTER_NAME` | Los imprime `bootstrap-aws.sh` |
+| Variable | `ALERT_EMAIL` | Correo para las alarmas (confirmar la suscripción) |
+| Variable | `EKS_DEPLOY_ENABLED` | `true` mientras exista el clúster |
+| Secret del environment `production` | `DB_PASSWORD` | `openssl rand -hex 16` (no cambiarlo con el volumen ya creado) |
+| Secret del environment `production` | `JWT_SECRET` | `openssl rand -base64 48` |
+
+4. **Settings → Environments → production**: agregar revisores obligatorios.
+5. **Settings → Rules → Rulesets → Import a ruleset**: subir [`.github/rulesets/main-develop.json`](.github/rulesets/main-develop.json).
+6. Ejecutar el pipeline en `main`, o manualmente con **Run workflow**.
+
+Comprobaciones y demostraciones:
+
+```bash
+kubectl -n sanosysalvos get pods            # cada pod 2/2: aplicación + sidecar
+istioctl dashboard kiali                    # grafo ingress → servicio → postgres
+bash observability/demo/incident.sh db-down # provoca errores y alarma (db-up para restablecer)
+bash observability/demo/incident.sh fault-on # errores 503 inyectados (fault-off para quitar)
 ```
 
-- **Healthchecks encadenados** con `depends_on: condition: service_healthy`: Postgres → app → gateway. Nada arranca antes de que su dependencia esté realmente lista.
-- **Escalado horizontal:** `APP_REPLICAS` / `--scale`; el gateway reparte las peticiones entre réplicas con el DNS interno de Docker (round-robin), sin reiniciarse al escalar.
-- **Límites de recursos** (`deploy.resources`): app 1 CPU / 768 MB (reserva 0,5 CPU / 384 MB), Postgres 0,5 CPU / 512 MB, gateway 0,25 CPU / 128 MB.
-- Red interna aislada; solo el gateway publica un puerto.
+Rollback: ejecutar el workflow manualmente marcando **simulate_failure**. El despliegue roto no recibe tráfico (`maxUnavailable: 0`) y el pipeline vuelve a la revisión anterior.
 
-### Kubernetes ([`k8s/`](k8s))
+---
 
-Se aplica con `kubectl apply -k k8s` (requiere un clúster; el pipeline solo **valida** los manifiestos).
+## 8. Contenedores y orquestación
+
+**Dockerfile multi-stage** (`dependencies → test → compile → prod`): si una prueba falla, la imagen no se construye. La imagen final es `eclipse-temurin:21-jre-alpine`, con parches del sistema operativo, usuario `10001` sin privilegios, `HEALTHCHECK` y labels OCI con el commit.
+
+**Docker Compose** ([`docker-compose.yml`](docker-compose.yml)): gateway nginx → N réplicas → PostgreSQL, con healthchecks encadenados, límites de recursos y contenedores endurecidos. Es el entorno de staging.
+
+**Kubernetes** ([`k8s/`](k8s)):
 
 | Recurso | Configuración relevante |
 |---|---|
-| `Deployment` | 2 réplicas, `RollingUpdate` con `maxUnavailable: 0` (sin caída), `topologySpreadConstraints`, probes `startup`/`readiness`/`liveness`, requests/limits, `runAsNonRoot`, `readOnlyRootFilesystem`, `drop ALL`, seccomp `RuntimeDefault` |
-| `HorizontalPodAutoscaler` | Entre 2 y 6 réplicas por CPU 70 % y memoria 80 %; reduce con ventana de 5 min para evitar *flapping* |
-| `PodDisruptionBudget` | `minAvailable: 1` durante mantenciones de nodos |
-| `StatefulSet` PostgreSQL | Volumen persistente de 1 Gi, probes con `pg_isready` |
-| `NetworkPolicy` | Postgres solo acepta tráfico de los pods de la aplicación |
-| `Namespace` | Pod Security Standard `restricted` |
-| `ConfigMap` / `Secret` | Configuración separada de la imagen; el Secret del repo es solo para demo (ver comentario en `kustomization.yaml`) |
+| `Deployment` | 2 réplicas, `RollingUpdate` sin caída, sondas separadas de *liveness* y *readiness*, requests y limits, no-root, sistema de archivos de solo lectura |
+| `HorizontalPodAutoscaler` | 2 a 6 réplicas por CPU 70 % y memoria 80 % |
+| `PodDisruptionBudget` | `minAvailable: 1` |
+| `StatefulSet` PostgreSQL | Volumen EBS `gp3` cifrado |
+| `NetworkPolicy` | PostgreSQL solo acepta a la aplicación y la recolección de métricas |
+| `Namespace` | Pod Security `restricted` e inyección de Istio |
+| `Gateway`, `VirtualService` | Solo `/api` y `/actuator/health` son públicos |
+| `PeerAuthentication` | mTLS estricto |
+| `ConfigMap` / `Secret` | El Secret lo crea el pipeline; no se versiona |
 
 ---
 
-## 8. Trazabilidad: del commit a producción
-
-Cada artefacto lleva el identificador del commit que lo originó:
+## 9. Trazabilidad
 
 ```
-commit (SHA completo)
-  └─> imagen DockerHub  tag: sha-<7 caracteres>  + label OCI org.opencontainers.image.revision = SHA completo
-        └─> digest inmutable registrado en el resumen del despliegue
-              └─> despliegue en el entorno (staging | production) con APP_IMAGE = ese tag
-                    └─> verificación automática: el label de cada contenedor en ejecución == SHA del commit
+commit (SHA)
+  └─> imagen DockerHub, tag sha-<7> + label OCI revision = SHA
+        └─> digest inmutable en el resumen del pipeline
+              └─> staging: se verifica que cada contenedor tenga ese commit
+                    └─> production: se verifica la imagen del Deployment y se registran duración y lead time
 ```
 
-- **Entornos de GitHub:** `develop` → `staging`, `main` → `production`. La pestaña *Environments / Deployments* del repositorio muestra el historial de qué commit se desplegó, cuándo y quién lo originó.
-- **No se despliega `latest`:** el despliegue usa el tag inmutable por SHA; `latest` solo se publica desde `main`.
-- **Verificación post-despliegue:** el job `deploy` falla si la imagen en ejecución no corresponde al commit.
-- **Resumen por ejecución:** el job escribe commit, imagen, digest y enlace a la ejecución en el *Job summary*.
-- **Cobertura y hallazgos de seguridad** quedan asociados a la misma ejecución como artefactos.
+No se despliega `latest`. Los entornos `staging` y `production` de GitHub guardan el historial de despliegues.
 
 ---
 
-## 9. Configuración requerida en GitHub
+## 10. Estrategia de ramas
 
-**Settings → Secrets and variables → Actions → Secrets:**
-
-| Secreto | Descripción |
-|---|---|
-| `SYNK` | Token de Snyk (app.snyk.io → Account settings → Auth Token) |
-| `TOKENINGDEVOPS` | Token de SonarCloud (sonarcloud.io → My Account → Security) |
-| `DOCKERHUB_USERNAME` | Usuario de DockerHub |
-| `DOCKERHUB_TOKEN` | Access token de DockerHub |
-| `DOCKERHUB_REPONAME` | Nombre del repositorio de la imagen en DockerHub |
-
-**Variables (opcionales):** `SONAR_ORGANIZATION` y `SONAR_PROJECT_KEY`. Por defecto se usan `<owner>` y `<owner>_<repo>` en minúsculas (como los genera SonarCloud); definirlas solo si el proyecto en SonarCloud tiene otros valores.
-
-**Branch protection (recomendado):** *Settings → Branches → Add rule* para `main` y `develop`: exigir Pull Request y que pasen los checks `Snyk - dependencias (SCA)`, `Pruebas unitarias y cobertura (JaCoCo)` y `SonarCloud - calidad y seguridad (SAST)`.
-
-**Dependabot:** se activa solo al existir [`dependabot.yml`](.github/dependabot.yml); apuntar a la rama `develop`.
-
----
-
-## 10. Estrategia de ramas (GitFlow)
-
-- **`main`**: producción; solo versiones estables. Despliega a `production`.
-- **`develop`**: integración; despliega a `staging`.
-- **`feature/*`**, **`bugfix/*`**: desarrollo desde `develop`, se integran por Pull Request.
-- **`release/*`** y **`hotfix/*`**: preparación de versiones y parches críticos desde `main`.
-
-Convención de commits (Conventional Commits): `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`. Versionado semántico (MAJOR.MINOR.PATCH).
+GitFlow: `main` (producción), `develop` (integración), `feature/*` y `bugfix/*` desde `develop`, `release/*` y `hotfix/*` desde `main`. Todo entra por Pull Request. Commits convencionales: `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`.
 
 ```
-src/main/java/org/sanosysalvos/{controller,service,repository,entity,dto,security,exception}
-src/test/java/org/sanosysalvos/...
-k8s/        manifiestos Kubernetes (kustomize)
-deploy/     configuración del gateway nginx
-scripts/    smoke-test.sh
-.github/    workflows/ci-cd.yml y dependabot.yml
+src/            código y pruebas
+k8s/            manifiestos Kubernetes (kustomize)
+infra/          clúster EKS, acceso OIDC y borrado
+observability/  Istio, CloudWatch, dashboard y demostraciones
+scripts/        smoke test, tráfico, verificación, métricas y auditoría
+deploy/         gateway nginx de staging
+docs/           informe y evidencias
+.github/        workflow, ruleset y Dependabot
 ```
 
 ---
 
 ## 11. Equipo y uso de IA
 
-- **Desarrollador:** Rodrigo Baeza
 - **Curso:** DOY0101 - Ingeniería DevOps, DUOC UC
+- **Integrantes:** Rodrigo Baeza y _(completar nombre de la pareja)_
 
-### Uso de Inteligencia Artificial
-
-Se utilizó Claude (Anthropic) como apoyo para: diseño y depuración del pipeline de GitHub Actions, redacción de pruebas unitarias, configuración de Docker Compose y manifiestos de Kubernetes, y redacción y estructuración de esta documentación. Las configuraciones fueron revisadas, y los artefactos se verificaron ejecutando localmente las pruebas, la construcción de la imagen y el despliegue con Compose.
+La declaración y cita del uso de inteligencia artificial está en el [informe](docs/informe.md#8-declaración-de-uso-de-inteligencia-artificial).
