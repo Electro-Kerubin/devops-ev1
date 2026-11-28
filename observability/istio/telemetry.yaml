@@ -1,0 +1,15 @@
+# Telemetría para toda la malla: logs de acceso y trazas distribuidas
+apiVersion: telemetry.istio.io/v1
+kind: Telemetry
+metadata:
+  name: mesh-default
+  namespace: istio-system
+spec:
+  accessLogging:
+    - providers:
+        - name: envoy
+  tracing:
+    - providers:
+        - name: jaeger
+      # 100 % solo porque es un entorno académico con poco tráfico; en producción real, 1-10 %
+      randomSamplingPercentage: 100

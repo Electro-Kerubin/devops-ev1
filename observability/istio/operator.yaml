@@ -1,0 +1,39 @@
+# Instalación de Istio como código: istioctl install -f observability/istio/operator.yaml
+apiVersion: install.istio.io/v1alpha1
+kind: IstioOperator
+spec:
+  profile: demo
+  components:
+    # Istio CNI configura la red de los pods desde el nodo: así no se necesita el init container
+    # privilegiado y el namespace puede mantener Pod Security "restricted"
+    cni:
+      enabled: true
+    egressGateways:
+      - name: istio-egressgateway
+        enabled: false          # no se usa: ahorra recursos del clúster
+    pilot:
+      k8s:
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+  meshConfig:
+    accessLogFile: /dev/stdout
+    enableTracing: true
+    extensionProviders:
+      # Las trazas de los sidecars se envían a Jaeger por OTLP
+      - name: jaeger
+        opentelemetry:
+          service: jaeger-collector.istio-system.svc.cluster.local
+          port: 4317
+  values:
+    pilot:
+      env:
+        # El sidecar arranca antes que la aplicación y termina después de ella
+        ENABLE_NATIVE_SIDECARS: "true"
+    global:
+      proxy:
+        resources:
+          requests:
+            cpu: 50m
+            memory: 128Mi

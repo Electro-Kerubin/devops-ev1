@@ -43,3 +43,9 @@ build/
 .idea/vcs.xml
 # Secretos locales
 .env
+
+### Reportes generados ###
+audit-report.md
+gitleaks-report.json
+rendered.yaml
+metrics.txt

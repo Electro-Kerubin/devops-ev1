@@ -7,7 +7,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.1.2</version>
+        <version>4.1.3</version>
         <relativePath/>
     </parent>
 
@@ -18,8 +18,8 @@
     <properties>
         <java.version>21</java.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <!-- Parche de seguridad: Jackson 3 (databind) 3.1.8 corrige la deserializacion insegura presente en 3.1.7, que gestiona Boot 4.1.2 -->
-        <jackson-bom.version>3.1.8</jackson-bom.version>
+        <!-- Parche de seguridad: el driver 42.7.15 corrige vulnerabilidades criticas presentes en 42.7.14, que gestiona Boot 4.1.3 -->
+        <postgresql.version>42.7.15</postgresql.version>
         <jacoco.version>0.8.13</jacoco.version>
         <!-- Política de calidad: el build falla si la cobertura de líneas baja de este valor -->
         <jacoco.minimum.coverage>0.80</jacoco.minimum.coverage>
@@ -101,6 +101,12 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+        <!-- Observabilidad: expone las metricas en formato Prometheus (/actuator/prometheus) -->
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-prometheus</artifactId>
+            <scope>runtime</scope>
         </dependency>
     </dependencies>
 

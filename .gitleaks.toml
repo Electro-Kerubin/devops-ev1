@@ -1,0 +1,18 @@
+# Política de secretos: reglas por defecto de gitleaks más las excepciones justificadas.
+# Regla: solo se admiten valores de ejemplo o de pruebas que no dan acceso a ningún entorno real.
+title = "Política de secretos - geolocation-service"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Clave JWT de ejemplo, solo para desarrollo local (docker-compose y scripts). En la nube se inyecta desde GitHub Secrets."
+regexTarget = "secret"
+regexes = ['''c2Fub3N5c2Fsdm9zLXNlY3JldC1rZXktcGFyYS1qd3QtMjAyNg==''']
+
+[[allowlists]]
+description = "Clave usada solo por las pruebas unitarias (JwtTestSupport); no da acceso a ningún entorno."
+condition = "AND"
+regexTarget = "secret"
+paths = ['''src/test/java/org/sanosysalvos/security/JwtTestSupport\.java''']
+regexes = ['''dGVzdC1zZWNyZXQta2V5LXBhcmEtcHJ1ZWJhcy1qd3QtMjAyNi1zYW5vc3lzYWx2b3M''']

@@ -9,7 +9,7 @@ spec:
   selector:
     app.kubernetes.io/name: postgres
   ports:
-    - name: postgres
+    - name: tcp-postgres       # el prefijo "tcp-" indica a Istio que no es HTTP
       port: 5432
       targetPort: 5432
 ---
@@ -29,6 +29,8 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: postgres
+        app: postgres
+        version: "16"
     spec:
       securityContext:
         runAsNonRoot: true
@@ -41,7 +43,7 @@ spec:
         - name: postgres
           image: postgres:16-alpine
           ports:
-            - name: postgres
+            - name: tcp-postgres
               containerPort: 5432
           envFrom:
             - configMapRef:
@@ -88,6 +90,7 @@ spec:
         name: data
       spec:
         accessModes: ["ReadWriteOnce"]
+        storageClassName: gp3
         resources:
           requests:
             storage: 1Gi

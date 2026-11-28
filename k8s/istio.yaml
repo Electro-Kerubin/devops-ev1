@@ -1,0 +1,41 @@
+# Entrada al clúster: solo la API y el health son públicos. /actuator/prometheus no se enruta.
+apiVersion: networking.istio.io/v1
+kind: Gateway
+metadata:
+  name: sanosysalvos-gateway
+spec:
+  selector:
+    istio: ingressgateway
+  servers:
+    - port:
+        number: 80
+        name: http
+        protocol: HTTP
+      hosts: ["*"]
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: geolocation-service
+spec:
+  hosts: ["*"]
+  gateways: [sanosysalvos-gateway]
+  http:
+    - match:
+        - uri: { prefix: /api/ }
+        - uri: { exact: /actuator/health }
+      route:
+        - destination:
+            host: geolocation-service
+            port:
+              number: 80
+      timeout: 15s
+---
+# Zero trust: dentro del namespace solo se acepta tráfico cifrado con mTLS
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: default
+spec:
+  mtls:
+    mode: STRICT
