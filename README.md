@@ -165,7 +165,7 @@ Las consolas **no se exponen a internet**: se abren con `istioctl dashboard kial
 | Sin secretos en el repositorio | gitleaks ([política](.gitleaks.toml)) | Cada cambio, todo el historial |
 | Imágenes sin vulnerabilidades críticas | Snyk Container | Antes de publicar |
 | Configuración segura | [`audit_compliance.py`](scripts/audit_compliance.py) | Cada cambio |
-| Nadie escribe directo en `main` o `develop` | [Ruleset](.github/rulesets/main-develop.json): PR, 1 aprobación, checks obligatorios, sin force push | Siempre |
+| Nadie escribe directo en `main` o `develop` | [Ruleset](.github/rulesets/main-develop.json): PR obligatorio, checks obligatorios, conversaciones resueltas, sin force push ni borrado. Sin aprobación de terceros: no hay un segundo revisor disponible | Siempre |
 | Producción requiere autorización | Environment `production` | Antes de desplegar en EKS |
 
 Controles de la auditoría: C01 versiones fijas · C02 requests y limits · C03 sin privilegios · C04 sondas · C05 sin secretos en manifiestos · C06 secretos solo por entorno · C07 imagen no-root · C08 excepciones vigentes · C09 workflows con permisos mínimos · C10 Dependabot · C11 mTLS estricto · C12 ruleset coherente con el pipeline · C13 protección de ramas activa.

@@ -240,10 +240,6 @@ def check_branch_protection():
         missing = {"pull_request", "required_status_checks", "non_fast_forward", "deletion"} - types
         if missing:
             problems.append(f"{branch}: faltan las reglas {', '.join(sorted(missing))}")
-        approvals = max((r["parameters"].get("required_approving_review_count", 0)
-                         for r in rules if r["type"] == "pull_request"), default=0)
-        if "pull_request" in types and approvals < 1:
-            problems.append(f"{branch}: no exige aprobación en los Pull Requests")
         required = {c["context"] for r in rules if r["type"] == "required_status_checks"
                     for c in r["parameters"]["required_status_checks"]}
         if "required_status_checks" in types and expected - required:
