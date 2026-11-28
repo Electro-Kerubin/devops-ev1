@@ -7,19 +7,9 @@
 set -euo pipefail
 
 BASE_URL="${1:-http://localhost:8082}"
-JWT_SECRET="${JWT_SECRET:-c2Fub3N5c2Fsdm9zLXNlY3JldC1rZXktcGFyYS1qd3QtMjAyNg==}"
 
-b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
-
-make_jwt() {
-  local header payload sig hexkey exp
-  exp=$(( $(date +%s) + 300 ))
-  header=$(printf '{"alg":"HS256","typ":"JWT"}' | b64url)
-  payload=$(printf '{"sub":"smoke-test","exp":%s}' "$exp" | b64url)
-  hexkey=$(printf '%s' "$JWT_SECRET" | base64 -d | od -An -vtx1 | tr -d ' \n')
-  sig=$(printf '%s.%s' "$header" "$payload" | openssl dgst -sha256 -mac HMAC -macopt "hexkey:$hexkey" -binary | b64url)
-  printf '%s.%s.%s' "$header" "$payload" "$sig"
-}
+# shellcheck source=lib-jwt.sh
+source "$(dirname "$0")/lib-jwt.sh"
 
 fail() { echo "FALLO: $*" >&2; exit 1; }
 
@@ -37,7 +27,7 @@ call() {
   cat "$out"; rm -f "$out"
 }
 
-TOKEN="$(make_jwt)"
+TOKEN="$(make_jwt smoke-test)"
 
 echo "1/6 Health público";            curl -sf "$BASE_URL/actuator/health" | grep -q '"status":"UP"' || fail "health no está UP"
 echo "2/6 Sin token => 403";          [ "$(curl -s -o /dev/null -w '%{http_code}' "$BASE_URL/api/regiones")" = "403" ] || fail "endpoint protegido accesible sin token"

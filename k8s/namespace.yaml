@@ -4,5 +4,8 @@ metadata:
   name: sanosysalvos
   labels:
     app.kubernetes.io/part-of: sanosysalvos
-    # Pod Security Standards: exige pods "restricted" (non-root, sin privilegios)
+    # Pod Security Standards: exige pods "restricted" (non-root, sin privilegios).
+    # Es compatible con Istio porque se instala Istio CNI (no hace falta el init privilegiado).
     pod-security.kubernetes.io/enforce: restricted
+    # Inyección automática del sidecar de Istio en todos los pods
+    istio-injection: enabled

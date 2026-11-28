@@ -16,3 +16,13 @@ spec:
       ports:
         - protocol: TCP
           port: 5432
+    # Prometheus (istio-system) lee las métricas del sidecar de Postgres
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: istio-system
+      ports:
+        - protocol: TCP
+          port: 15020
+        - protocol: TCP
+          port: 15090

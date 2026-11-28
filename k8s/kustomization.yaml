@@ -3,6 +3,7 @@ kind: Kustomization
 namespace: sanosysalvos
 resources:
   - namespace.yaml
+  - storageclass.yaml
   - configmap.yaml
   - postgres.yaml
   - deployment.yaml
@@ -10,21 +11,17 @@ resources:
   - hpa.yaml
   - pdb.yaml
   - networkpolicy.yaml
+  - istio.yaml
 
-# SOLO DESARROLLO/DEMO. En un clúster real, crear el Secret fuera del repositorio:
+# El Secret "geolocation-secrets" (DB_PASSWORD, JWT_SECRET) NO se versiona.
+# Lo crea el pipeline a partir de GitHub Secrets antes de aplicar estos manifiestos. A mano:
 #   kubectl -n sanosysalvos create secret generic geolocation-secrets \
-#     --from-literal=DB_PASSWORD=... --from-literal=JWT_SECRET=$(openssl rand -base64 48)
-# (o usar External Secrets / Sealed Secrets) y eliminar este generador.
-secretGenerator:
-  - name: geolocation-secrets
-    literals:
-      - DB_PASSWORD=postgres
-      - JWT_SECRET=c2Fub3N5c2Fsdm9zLXNlY3JldC1rZXktcGFyYS1qd3QtMjAyNg==
-generatorOptions:
-  disableNameSuffixHash: true
+#     --from-literal=DB_PASSWORD="$(openssl rand -hex 16)" \
+#     --from-literal=JWT_SECRET="$(openssl rand -base64 48 | tr -d '\n')"
 
-# El pipeline reemplaza el tag por el SHA del commit: kustomize edit set image ...
+# El tag es un marcador: el pipeline lo reemplaza por el SHA del commit (kustomize edit set image).
+# Nunca se usa "latest": cada despliegue es inmutable y trazable.
 images:
   - name: sanosysalvos/geolocation-service
     newName: sanosysalvos/geolocation-service
-    newTag: latest
+    newTag: definido-por-el-pipeline
