@@ -64,6 +64,10 @@ El alcance es un microservicio (`geolocation-service`), su base de datos Postgre
 | El material publica Kiali con un LoadBalancer | Acceder con `istioctl dashboard` | Las consolas no quedan en internet |
 | El material usa `us-east-1`, donde la política (SCP) de la organización deniega EKS | Desplegar en `us-east-2` en vez de relajar la política | Se mantiene el control de la organización |
 
+**Caso real de bloqueo (28-11-2026, PR #34):** Snyk detuvo el pipeline por 14 vulnerabilidades (7 críticas y 7 altas) en el driver de PostgreSQL y en componentes de Spring. Las etapas siguientes se omitieron y el merge quedó bloqueado ([captura](evidencias/ie6-falla-dependencia.png)). En vez de ignorar los avisos se actualizó Spring Boot de 4.1.2 a 4.1.3 y el driver de 42.7.14 a 42.7.15, y se repitieron las pruebas.
+
+**Revisión por pares:** el ruleset no exige aprobación de otra persona porque no hay un segundo revisor disponible, y el autor no puede aprobar su propio Pull Request. El control de entrada recae en el Pull Request obligatorio y en los 7 checks automáticos. Con un segundo integrante, se volvería a exigir al menos una aprobación.
+
 _(Agregar aquí las decisiones que surjan al operar el clúster, con la métrica o log que las motivó.)_
 
 ## 6. Mejora continua
