@@ -72,7 +72,13 @@ ROLE_ARN="arn:aws:iam::${ACCOUNT_ID}:role/${ROLE}"
 
 echo "==> Acceso del rol al clúster ${CLUSTER}"
 if ! aws eks describe-access-entry --cluster-name "$CLUSTER" --principal-arn "$ROLE_ARN" >/dev/null 2>&1; then
-  aws eks create-access-entry --cluster-name "$CLUSTER" --principal-arn "$ROLE_ARN" >/dev/null
+  # Un rol recién creado tarda unos segundos en propagarse desde IAM a EKS: se reintenta
+  for attempt in $(seq 1 12); do
+    aws eks create-access-entry --cluster-name "$CLUSTER" --principal-arn "$ROLE_ARN" >/dev/null && break
+    [ "$attempt" -lt 12 ] || { echo "No se pudo crear el access entry para ${ROLE_ARN}" >&2; exit 1; }
+    echo "Esperando la propagación del rol (intento ${attempt})..."
+    sleep 10
+  done
 fi
 # Administrador del clúster porque el pipeline instala Istio (CRDs y recursos de todo el clúster)
 aws eks associate-access-policy --cluster-name "$CLUSTER" --principal-arn "$ROLE_ARN" \

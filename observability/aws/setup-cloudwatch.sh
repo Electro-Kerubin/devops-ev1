@@ -58,7 +58,6 @@ alarm() {
 C="Name=ClusterName,Value=${CLUSTER}"
 N="Name=Namespace,Value=${K8S_NAMESPACE}"
 P="Name=PodName,Value=geolocation-service"
-S="Name=Service,Value=geolocation-service"
 
 alarm cpu-nodos "CPU de los nodos >= 80 %" ContainerInsights node_cpu_utilization \
   Maximum 300 80 GreaterThanOrEqualToThreshold notBreaching "$C"
@@ -66,8 +65,9 @@ alarm cpu-aplicacion "CPU de la aplicacion >= 80 % de su limite" ContainerInsigh
   Maximum 300 80 GreaterThanOrEqualToThreshold notBreaching "$C" "$N" "$P"
 alarm reinicios "3 o mas reinicios de contenedores de la aplicacion" ContainerInsights pod_number_of_container_restarts \
   Maximum 300 3 GreaterThanOrEqualToThreshold notBreaching "$C" "$N" "$P"
-alarm disponibilidad "Menos de 2 replicas disponibles" ContainerInsights service_number_of_running_pods \
-  Minimum 60 2 LessThanThreshold breaching "$C" "$N" "$S"
+# Cuenta replicas LISTAS (readiness): un pod en ejecucion que no puede atender trafico no cuenta
+alarm disponibilidad "Menos de 2 replicas listas para recibir trafico" ContainerInsights replicas_ready \
+  Minimum 60 2 LessThanThreshold breaching "$C" "$N" "$P"
 alarm errores-log "5 o mas logs ERROR en 5 minutos" Sanosysalvos/App ErrorLogCount \
   Sum 300 5 GreaterThanOrEqualToThreshold notBreaching
 
