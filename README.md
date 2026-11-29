@@ -274,6 +274,6 @@ docs/           informe y evidencias
 ## 11. Equipo y uso de IA
 
 - **Curso:** DOY0101 - Ingeniería DevOps, DUOC UC
-- **Integrantes:** Rodrigo Baeza y _(completar nombre de la pareja)_
+- **Integrante:** Rodrigo Baeza
 
 La declaración y cita del uso de inteligencia artificial está en el [informe](docs/informe.md#8-declaración-de-uso-de-inteligencia-artificial).
