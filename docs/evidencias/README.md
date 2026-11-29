@@ -1,6 +1,6 @@
 # Evidencias
 
-Capturas tomadas durante la EP3. El contexto de cada una está en el [informe](../../README.md#10-evidencias).
+Capturas tomadas durante la EP3. El contexto de cada una está en el [informe](../../README.md#17-evidencias).
 
 ## IE1 Monitoreo y logs
 - [ie1-alarma.png](ie1-alarma.png)
