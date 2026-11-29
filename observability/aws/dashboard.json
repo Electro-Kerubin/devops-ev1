@@ -114,7 +114,7 @@
         "title": "Disponibilidad: réplicas y reinicios", "region": "__REGION__", "view": "timeSeries",
         "period": 60,
         "metrics": [
-          ["ContainerInsights", "service_number_of_running_pods", "ClusterName", "__CLUSTER__", "Namespace", "sanosysalvos", "Service", "geolocation-service", {"label": "Réplicas en ejecución", "stat": "Minimum"}],
+          ["ContainerInsights", "replicas_ready", "ClusterName", "__CLUSTER__", "Namespace", "sanosysalvos", "PodName", "geolocation-service", {"label": "Réplicas listas", "stat": "Minimum"}],
           ["ContainerInsights", "pod_number_of_container_restarts", "ClusterName", "__CLUSTER__", "Namespace", "sanosysalvos", "PodName", "geolocation-service", {"label": "Reinicios", "stat": "Maximum", "yAxis": "right"}]
         ]
       }
