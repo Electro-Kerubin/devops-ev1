@@ -1,7 +1,7 @@
 # Informe EP3: Observabilidad y entornos reales en DevOps
 
 **Asignatura:** DOY0101 Ingeniería DevOps, DUOC UC
-**Integrantes:** Rodrigo Baeza y _(completar)_
+**Integrante:** Rodrigo Baeza
 **Repositorio:** https://github.com/Electro-Kerubin/devops-ev1
 
 ## 1. Objetivo y alcance
@@ -66,9 +66,18 @@ El alcance es un microservicio (`geolocation-service`), su base de datos Postgre
 
 **Caso real de bloqueo (28-11-2026, PR #34):** Snyk detuvo el pipeline por 14 vulnerabilidades (7 críticas y 7 altas) en el driver de PostgreSQL y en componentes de Spring. Las etapas siguientes se omitieron y el merge quedó bloqueado ([captura](evidencias/ie6-falla-dependencia.png)). En vez de ignorar los avisos se actualizó Spring Boot de 4.1.2 a 4.1.3 y el driver de 42.7.14 a 42.7.15, y se repitieron las pruebas.
 
-**Revisión por pares:** el ruleset no exige aprobación de otra persona porque no hay un segundo revisor disponible, y el autor no puede aprobar su propio Pull Request. El control de entrada recae en el Pull Request obligatorio y en los 7 checks automáticos. Con un segundo integrante, se volvería a exigir al menos una aprobación.
+**Revisión por pares:** el ruleset no exige aprobación de otra persona porque no hay un segundo revisor disponible, y el autor no puede aprobar su propio Pull Request. El control de entrada recae en el Pull Request obligatorio y en los 7 checks automáticos. Con un segundo revisor, se volvería a exigir al menos una aprobación.
 
-_(Agregar aquí las decisiones que surjan al operar el clúster, con la métrica o log que las motivó.)_
+### Operación en producción (28-11-2026)
+
+**Rollback (ejecución #44):** se desplegó a propósito una URL de base de datos inválida. Las réplicas nuevas nunca quedaron listas, el despliegue agotó su espera, el pipeline volvió a la revisión anterior, publicó el fallo en el dashboard y abrió el issue #38. Las réplicas anteriores siguieron atendiendo.
+
+**Incidente de base de datos:** al detener PostgreSQL, las réplicas dejaron de estar listas (`1/2`), se registraron 16 eventos `ERROR` y la alarma `sanosysalvos-errores-log` envió un correo cerca de un minuto después. Al restablecer la base de datos el servicio se recuperó sin reiniciar la aplicación.
+
+| Lo observado durante el incidente | Decisión | Efecto esperado |
+|---|---|---|
+| Los errores internos llegaban al cliente como **403** en vez de 500: la seguridad bloqueaba el reenvío a `/error`. El gate de errores 5xx no los habría detectado | Permitir ese reenvío interno y agregar una prueba | Las fallas del servidor se cuentan como 5xx |
+| La alarma de disponibilidad **no saltó**: contaba pods en ejecución, aunque no pudieran atender | Medir réplicas **listas** (`replicas_ready`) en la alarma y el dashboard | La alarma refleja la capacidad real de atender tráfico |
 
 ## 6. Mejora continua
 
@@ -86,11 +95,11 @@ Las capturas están en [`evidencias/`](evidencias/README.md).
 
 | IE | Evidencia |
 |---|---|
-| IE1 Monitoreo y logs | _pendiente_ |
-| IE2 Despliegue orquestado | _pendiente_ |
-| IE3 Dashboards | _pendiente_ |
-| IE5 Cumplimiento | _pendiente_ |
-| IE6 Detención ante fallas | _pendiente_ |
+| IE1 Monitoreo y logs | [Grupo de logs](evidencias/ie1-logs-cloudwatch.png) · [errores en Logs Insights](evidencias/ie1-logs-insights-errores.png) · [Grafana](evidencias/ie1-grafana.png) · [Prometheus](evidencias/ie1-prometheus.png) · [resumen en Kiali](evidencias/ie1-kiali-resumen.png) · [alarma](evidencias/ie1-alarma.png) · [correo](evidencias/ie1-correo-sns.png) · [pods sin base de datos](evidencias/ie1-pods-sin-base.png) |
+| IE2 Despliegue orquestado | [Pipeline hasta EKS](evidencias/ie2-pipeline-verde.png) · [nodos](evidencias/ie2-nodos-ec2.png) · [servicio y mTLS en Kiali](evidencias/ie2-kiali-grafo.png) · [grafo de tráfico](evidencias/ie2-kiali-trafico.png) · [traza en Jaeger](evidencias/ie2-jaeger.png) |
+| IE3 Dashboards | [Dashboard](evidencias/ie3-dashboard.png) · [dashboard durante el incidente](evidencias/ie3-dashboard-incidente.png) · [datos del despliegue en el pipeline](evidencias/ie3-resumen-pipeline.png) |
+| IE5 Cumplimiento | [Ruleset](evidencias/ie5-ruleset.png) · [sus reglas](evidencias/ie5-ruleset-reglas.png) · [auditoría](evidencias/ie5-auditoria.png) · [SonarCloud](evidencias/ie5-sonar.png) · [pipeline aprobado](evidencias/ie5-pipeline-verde.png) |
+| IE6 Detención ante fallas | [Snyk bloquea](evidencias/ie6-falla-dependencia.png) · [auditoría bloquea](evidencias/ie6-falla-politica.png) · [pipeline detenido en producción](evidencias/ie6-pipeline-rollback.png) · [pasos del rollback](evidencias/ie6-rollback-log.png) · [resumen del rollback](evidencias/ie6-rollback.png) · [issue automático](evidencias/ie6-issue.png) |
 
 ## 8. Declaración de uso de inteligencia artificial
 
@@ -98,20 +107,32 @@ Se utilizó **Claude** (Anthropic), mediante Claude Code, como apoyo en:
 
 - el análisis de la rúbrica y del material, y el plan de trabajo;
 - la redacción del pipeline, los scripts, los manifiestos de Kubernetes, la configuración de observabilidad y las pruebas;
-- la redacción y estructura del README y de este informe.
+- la redacción y estructura del README y de este informe;
+- la reflexión: ideas de temas a partir de lo ocurrido en el proyecto y la explicación del diagnóstico del error 403.
 
-El equipo es responsable de revisar, ejecutar y validar lo entregado. Las reflexiones individuales son de autoría de cada integrante.
+El autor es responsable de revisar, ejecutar y validar lo entregado.
 
 **Cita:** Anthropic. (2026). *Claude* (modelo Claude Sonnet 5.5) [Modelo de lenguaje de gran tamaño]. https://claude.ai
 
 ## 9. Conclusiones
 
-_(Conclusión conjunta del equipo.)_
+En síntesis, comprendí que automatizar un despliegue no basta: hay que comprobar que la seguridad, el monitoreo y las alertas respondan correctamente cuando algo falla.
 
 ### Reflexión individual: Rodrigo Baeza
 
-_(Escribir con tus palabras. Preguntas guía: ¿qué problema te mostró la observabilidad que no habrías visto antes?, ¿qué decisión tomaste a partir de un dato?, ¿qué te costó más y cómo lo resolviste?, ¿qué harías distinto?)_
+#### 1. ¿Qué te mostró la observabilidad que no habrías visto?
 
-### Reflexión individual: _(nombre de la pareja)_
+Con la base de datos detenida, 24 peticiones devolvieron 403 y 8 devolvieron 503. El 503 era esperable porque no había réplicas listas, pero el 403 no: el token era válido y un token inválido devuelve 401. Los 16 logs ERROR contados por la alarma indicaban fallas internas. La causa era que, al fallar la consulta, el reenvío interno a /error quedaba sin identidad y Spring Security reemplazaba el 500 por un 403. La corrección es permitir solo ese reenvío interno.
 
-_(Escribir con tus palabras, con las mismas preguntas guía.)_
+Además, la alarma de disponibilidad seguía en verde con la aplicación sin servicio, y los pods aparecían Running pero 1/2. Aprendí que un indicador en verde no garantiza disponibilidad y que una alarma solo es confiable si se prueba provocando la falla.
+
+#### 2. ¿Qué fue lo más difícil y cómo lo resolviste?
+
+- **EKS:** AWS negaba el acceso pese a que mi usuario era administrador. La causa era una política de la organización y usé otra región.
+- **Snyk:** bloqueó el pipeline por 14 vulnerabilidades no detectadas semanas antes. Actualicé las dependencias afectadas.
+- **Regla de ramas:** exigía la revisión de otra persona y yo trabajaba solo. Desactivarla entera hizo fallar la auditoría, así que la mantuve activa con 0 aprobaciones requeridas.
+- **Variables:** EKS se omitía porque no estaban donde el pipeline las esperaba. Las configuré de forma centralizada en GitHub.
+
+#### 3. ¿Qué harías distinto?
+
+Probaría las alarmas desde el principio, revisaría permisos y regiones antes de desplegar, analizaría las dependencias de forma continua y apagaría la infraestructura sin uso para controlar costos.

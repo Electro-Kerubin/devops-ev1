@@ -1,5 +1,6 @@
 package org.sanosysalvos.security;
 
+import jakarta.servlet.DispatcherType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
@@ -35,6 +36,8 @@ public class SecurityConfig {
             .csrf(AbstractHttpConfigurer::disable)
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
+                // El reenvío interno a /error debe pasar: si no, un fallo 500 se ve como 403 y se oculta en las métricas
+                .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 // Sondas de Kubernetes y scraping de Prometheus: sin token, nunca expuestos por el gateway publico
                 .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/prometheus").permitAll()
                 .anyRequest().authenticated()
