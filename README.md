@@ -34,6 +34,7 @@ Evaluación Parcial 3 de DOY0101 - Ingeniería DevOps (DuocUC). Este documento r
 - [2.9 Trazabilidad](#29-trazabilidad)
 - [2.10 Estrategia de ramas](#210-estrategia-de-ramas)
 - [2.11 Equipo y uso de IA](#211-equipo-y-uso-de-ia)
+- [2.12 Mapa de la rúbrica del examen (EFT)](#212-mapa-de-la-rúbrica-del-examen-eft)
 
 ---
 
@@ -90,22 +91,26 @@ El alcance es un microservicio (`geolocation-service`), su base de datos Postgre
 
 ## 1.5 Decisiones técnicas tomadas en la EP3
 
-| Observación | Decisión | Efecto |
+> ✍️ **ESCRIBE AQUÍ (tuyo, sin IA):** las columnas "Observación" y "Decisión" describen lo que se hizo. En la última columna explica **por qué** esa decisión fue la correcta y qué efecto tuvo, con tus palabras. Es lo que el docente te preguntará.
+
+| Observación (hecho comprobado) | Decisión implementada | ✍️ Tu justificación (sin IA) |
 |---|---|---|
-| El registro de SQL (`show-sql`) imprimía consultas en varias líneas | Desactivarlo y usar logs JSON en Kubernetes | Cada evento es una línea filtrable por nivel |
-| La única sonda `/actuator/health` incluía la base de datos: una caída de PostgreSQL reiniciaba la aplicación | Separar *liveness* y *readiness* (con base de datos) | Verificado en local: con la base detenida, *liveness* responde 200 y *readiness* 503 |
-| El tiempo de espera de conexión por defecto superaba el del gateway | Reducirlo a 10 s | La aplicación informa el error antes de que el cliente agote su espera |
-| Los controladores de errores no dejaban registro | Registrar `WARN` sin datos sensibles | Los errores de cliente se pueden contar y analizar |
-| El namespace `restricted` es incompatible con el init privilegiado de Istio | Instalar Istio CNI | Se mantiene la política de seguridad |
-| Con sidecar, el contenedor que esperaba a PostgreSQL dejaba de ser fiable | Eliminarlo y apoyarse en sondas | Arranque más simple |
-| Había una clave JWT y una contraseña versionadas en `k8s/` | Crear el Secret desde GitHub Secrets y agregar gitleaks | El repositorio ya no entrega credenciales de despliegue |
-| El material de clase usa `istioctl` 1.26.2 con addons 1.20 | Una sola versión (1.31.4) compatible con EKS 1.35 | Sin desfases entre componentes |
-| El material publica Kiali con un LoadBalancer | Acceder con `istioctl dashboard` | Las consolas no quedan en internet |
-| El material usa `us-east-1`, donde la política (SCP) de la organización deniega EKS | Desplegar en `us-east-2` en vez de relajar la política | Se mantiene el control de la organización |
+| El registro de SQL (`show-sql`) imprimía consultas en varias líneas | Desactivarlo y usar logs JSON en Kubernetes | _(escribe aquí)_ |
+| La única sonda `/actuator/health` incluía la base de datos: una caída de PostgreSQL reiniciaba la aplicación | Separar *liveness* y *readiness* (con base de datos) | _(escribe aquí)_ |
+| El tiempo de espera de conexión por defecto superaba el del gateway | Reducirlo a 10 s | _(escribe aquí)_ |
+| Los controladores de errores no dejaban registro | Registrar `WARN` sin datos sensibles | _(escribe aquí)_ |
+| El namespace `restricted` es incompatible con el init privilegiado de Istio | Instalar Istio CNI | _(escribe aquí)_ |
+| Con sidecar, el contenedor que esperaba a PostgreSQL dejaba de ser fiable | Eliminarlo y apoyarse en sondas | _(escribe aquí)_ |
+| Había una clave JWT y una contraseña versionadas en `k8s/` | Crear el Secret desde GitHub Secrets y agregar gitleaks | _(escribe aquí)_ |
+| El material de clase usa `istioctl` 1.26.2 con addons 1.20 | Una sola versión (1.31.4) compatible con EKS 1.35 | _(escribe aquí)_ |
+| El material publica Kiali con un LoadBalancer | Acceder con `istioctl dashboard` | _(escribe aquí)_ |
+| El material usa `us-east-1`, donde la política (SCP) de la organización deniega EKS | Desplegar en `us-east-2` en vez de relajar la política | _(escribe aquí)_ |
 
 **Caso real de bloqueo (28-11-2026, PR #34):** Snyk detuvo el pipeline por 14 vulnerabilidades (7 críticas y 7 altas) en el driver de PostgreSQL y en componentes de Spring. Las etapas siguientes se omitieron y el merge quedó bloqueado ([captura](docs/evidencias/ie6-falla-dependencia.png)). En vez de ignorar los avisos se actualizó Spring Boot de 4.1.2 a 4.1.3 y el driver de 42.7.14 a 42.7.15, y se repitieron las pruebas.
 
-**Revisión por pares:** el ruleset no exige aprobación de otra persona porque no hay un segundo revisor disponible, y el autor no puede aprobar su propio Pull Request. El control de entrada recae en el Pull Request obligatorio y en los 7 checks automáticos. Con un segundo revisor, se volvería a exigir al menos una aprobación.
+**✍️ Revisión por pares (escribe aquí, sin IA):** el ruleset no exige la aprobación de otra persona. Explica por qué y qué controles lo compensan. Hay una sección equivalente en [`docs/flujo-de-trabajo-git.md`](docs/flujo-de-trabajo-git.md#7-revisión-de-los-cambios).
+
+_(escribe aquí)_
 
 ### Operación en producción (28-11-2026)
 
@@ -113,20 +118,20 @@ El alcance es un microservicio (`geolocation-service`), su base de datos Postgre
 
 **Incidente de base de datos:** al detener PostgreSQL, las réplicas dejaron de estar listas (`1/2`), se registraron 16 eventos `ERROR` y la alarma `sanosysalvos-errores-log` envió un correo cerca de un minuto después. Al restablecer la base de datos el servicio se recuperó sin reiniciar la aplicación.
 
-| Lo observado durante el incidente | Decisión | Efecto esperado |
+| Lo observado durante el incidente | Decisión implementada | ✍️ Tu justificación (sin IA) |
 |---|---|---|
-| Los errores internos llegaban al cliente como **403** en vez de 500: la seguridad bloqueaba el reenvío a `/error`. El gate de errores 5xx no los habría detectado | Permitir ese reenvío interno y agregar una prueba | Las fallas del servidor se cuentan como 5xx |
-| La alarma de disponibilidad **no saltó**: contaba pods en ejecución, aunque no pudieran atender | Medir réplicas **listas** (`replicas_ready`) en la alarma y el dashboard | La alarma refleja la capacidad real de atender tráfico |
+| Los errores internos llegaban al cliente como **403** en vez de 500: la seguridad bloqueaba el reenvío a `/error`. El gate de errores 5xx no los habría detectado | Permitir ese reenvío interno y agregar una prueba | _(escribe aquí)_ |
+| La alarma de disponibilidad **no saltó**: contaba pods en ejecución, aunque no pudieran atender | Medir réplicas **listas** (`replicas_ready`) en la alarma y el dashboard | _(escribe aquí)_ |
 
 ## 1.6 Mejora continua
 
 El ciclo es: **medir** (pipeline y clúster), **detectar** (dashboard y alarmas), **diagnosticar** (logs, Kiali, trazas), **corregir** (Pull Request que vuelve a pasar por todos los controles) y **comprobar** (la tendencia en el dashboard).
 
-Mejoras siguientes:
-- Definir objetivos de nivel de servicio (disponibilidad y latencia) y alertar sobre su presupuesto de error.
-- Despliegue canario con Istio antes de enviar el 100 % del tráfico.
-- Persistir las métricas de Prometheus y reducir el muestreo de trazas.
-- Base de datos administrada (Amazon RDS) y gestor de secretos externo.
+### ✍️ Mejoras siguientes (escribe aquí, sin IA)
+
+> ¿Qué mejorarías del proyecto y por qué? Piensa en lo que viste fallar o faltar (alarmas, pruebas, seguridad, costos).
+
+_(escribe aquí)_
 
 ## 1.7 Evidencias
 
@@ -144,37 +149,41 @@ Las capturas están en [`docs/evidencias/`](docs/evidencias/README.md).
 
 Se utilizó **Claude** (Anthropic), mediante Claude Code, como apoyo en:
 
-- el análisis de la rúbrica y del material, y el plan de trabajo;
-- la redacción del pipeline, los scripts, los manifiestos de Kubernetes, la configuración de observabilidad y las pruebas;
-- la redacción y estructura del README y de este informe;
-- la reflexión: ideas de temas a partir de lo ocurrido en el proyecto y la explicación del diagnóstico del error 403.
+- el análisis de la rúbrica y del material, y la planificación del trabajo;
+- el código, el pipeline, los scripts, los manifiestos de Kubernetes, la configuración de observabilidad y las pruebas;
+- la redacción y estructura de la documentación técnica descriptiva (README y `docs/`), incluidas las tablas de modelos de ramificación y de comandos.
 
-El autor es responsable de revisar, ejecutar y validar lo entregado.
+**No se utilizó IA** para las secciones marcadas con ✍️ (conclusiones, reflexión personal, justificaciones técnicas y mejoras): las escribe el autor.
 
-**Cita:** Anthropic. (2026). *Claude* (modelo Claude Sonnet 5.5) [Modelo de lenguaje de gran tamaño]. https://claude.ai
+Todo el contenido generado con IA fue revisado y validado por el autor, que es responsable de lo entregado.
+
+La cita sigue el formato APA adaptado que indica la biblioteca de DUOC (https://bibliotecas.duoc.cl/uso-etico-de-ia).
+
+**Cita en el texto:** (Anthropic, 2026)
+
+**Referencia**
+
+Anthropic. (2026). *Claude Sonnet 5.5* (versión de diciembre) [Modelo Grande de Lenguaje]. https://claude.ai
 
 ## 1.9 Conclusiones
 
-En síntesis, comprendí que automatizar un despliegue no basta: hay que comprobar que la seguridad, el monitoreo y las alertas respondan correctamente cuando algo falla.
+> ✍️ **ESCRIBE AQUÍ (tuyo, sin IA).** La rúbrica exige una reflexión personal sin IA en las conclusiones.
 
-### Reflexión individual: Rodrigo Baeza
+### Conclusiones
 
-#### 1. ¿Qué te mostró la observabilidad que no habrías visto?
+> Qué lograste con el proyecto en el semestre (EP1, EP2, EP3), qué demuestra el pipeline y qué aprendiste de la automatización. Piensa en cómo cambió el proyecto de una etapa a otra.
 
-Con la base de datos detenida, 24 peticiones devolvieron 403 y 8 devolvieron 503. El 503 era esperable porque no había réplicas listas, pero el 403 no: el token era válido y un token inválido devuelve 401. Los 16 logs ERROR contados por la alarma indicaban fallas internas. La causa era que, al fallar la consulta, el reenvío interno a /error quedaba sin identidad y Spring Security reemplazaba el 500 por un 403. La corrección es permitir solo ese reenvío interno.
+_(escribe aquí)_
 
-Además, la alarma de disponibilidad seguía en verde con la aplicación sin servicio, y los pods aparecían Running pero 1/2. Aprendí que un indicador en verde no garantiza disponibilidad y que una alarma solo es confiable si se prueba provocando la falla.
+### Reflexión personal: Rodrigo Baeza
 
-#### 2. ¿Qué fue lo más difícil y cómo lo resolviste?
+> Tu aprendizaje y tu contribución. Preguntas guía:
+> - ¿Qué te mostró la observabilidad que no habrías visto antes?
+> - ¿Qué fue lo más difícil y cómo lo resolviste?
+> - ¿Qué harías distinto?
+> - ¿Qué parte del trabajo fue tuya y cuál se apoyó en IA?
 
-- **EKS:** AWS negaba el acceso pese a que mi usuario era administrador. La causa era una política de la organización y usé otra región.
-- **Snyk:** bloqueó el pipeline por 14 vulnerabilidades no detectadas semanas antes. Actualicé las dependencias afectadas.
-- **Regla de ramas:** exigía la revisión de otra persona y yo trabajaba solo. Desactivarla entera hizo fallar la auditoría, así que la mantuve activa con 0 aprobaciones requeridas.
-- **Variables:** EKS se omitía porque no estaban donde el pipeline las esperaba. Las configuré de forma centralizada en GitHub.
-
-#### 3. ¿Qué harías distinto?
-
-Probaría las alarmas desde el principio, revisaría permisos y regiones antes de desplegar, analizaría las dependencias de forma continua y apagaría la infraestructura sin uso para controlar costos.
+_(escribe aquí)_
 
 ---
 
@@ -395,7 +404,14 @@ No se despliega `latest`. Los entornos `staging` y `production` de GitHub guarda
 
 ## 2.10 Estrategia de ramas
 
-GitFlow: `main` (producción), `develop` (integración), `feature/*` y `bugfix/*` desde `develop`, `release/*` y `hotfix/*` desde `main`. Todo entra por Pull Request. Commits convencionales: `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`.
+GitFlow simplificado: `main` (producción), `develop` (integración, staging), `feature/*` y `fix/*` desde `develop`, `hotfix/*` desde `main`. Todo entra por Pull Request con 7 checks automáticos.
+
+| Documento | Contenido |
+|---|---|
+| [`docs/flujo-de-trabajo-git.md`](docs/flujo-de-trabajo-git.md) | Comparación de modelos, propósito de cada rama, ciclos de feature y hotfix con comandos, trazabilidad y evidencia |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Nombres de ramas, Conventional Commits, normas de Pull Request, versionado y calidad |
+| [`.github/pull_request_template.md`](.github/pull_request_template.md) | Plantilla de Pull Request |
+| [`.github/CODEOWNERS`](.github/CODEOWNERS) | Responsables de revisión |
 
 ```
 src/            código y pruebas
@@ -404,7 +420,7 @@ infra/          clúster EKS, acceso OIDC y borrado
 observability/  Istio, CloudWatch, dashboard y demostraciones
 scripts/        smoke test, tráfico, verificación, métricas y auditoría
 deploy/         gateway nginx de staging
-docs/           evidencias
+docs/           flujo de trabajo Git y evidencias
 .github/        workflow, ruleset y Dependabot
 ```
 
@@ -414,3 +430,7 @@ docs/           evidencias
 - **Integrante:** Rodrigo Baeza
 
 La declaración y cita del uso de inteligencia artificial está en el [informe](#18-declaración-de-uso-de-inteligencia-artificial).
+
+## 2.12 Mapa de la rúbrica del examen (EFT)
+
+_(se completa a medida que se cierran las brechas)_
