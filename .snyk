@@ -13,4 +13,16 @@ ignore:
           por lo que ningún XML controlado por un usuario llega al parser.
         expires: 2027-01-31T00:00:00.000Z
         created: 2026-10-31T00:00:00.000Z
+  SNYK-JAVA-IOJSONWEBTOKEN-23387390:
+    - '*':
+        reason: >-
+          Descompresión sin límite (CWE-409) en io.jsonwebtoken:jjwt-impl 0.13.0, publicada el 2026-12-03.
+          No existe versión corregida (0.13.0 es la última publicada; Snyk indica "no fixed version").
+          No es alcanzable: el fallo se produce al descomprimir el contenido de un JWE (token cifrado) con el
+          encabezado "zip" una vez descifrado. El servicio solo acepta tokens firmados (parseSignedClaims),
+          no configura ninguna clave de descifrado y por lo tanto un JWE nunca llega a descomprimirse.
+          Lo demuestra la prueba JwtFilterTest.tokenCifradoYComprimido_debeResponder401SinDescomprimir.
+          Revisar si jjwt publica una versión corregida; Dependabot propondrá la actualización.
+        expires: 2027-01-31T00:00:00.000Z
+        created: 2026-12-09T00:00:00.000Z
 patch: {}
