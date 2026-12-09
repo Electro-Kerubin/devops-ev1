@@ -283,6 +283,26 @@ jobs:
           if-no-files-found: ignore
 
   # ──────────────────────────────────────────────────────────────────────────
+  # 4d. Convención de commits: en cada Pull Request se revisan sus commits (ver CONTRIBUTING.md)
+  # ──────────────────────────────────────────────────────────────────────────
+  commit-lint:
+    name: Convención de commits
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    timeout-minutes: 5
+    steps:
+      - name: Checkout código
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Verificar los commits del Pull Request
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash scripts/check-commit-messages.sh "$BASE_SHA" "$HEAD_SHA"
+
+  # ──────────────────────────────────────────────────────────────────────────
   # 5. Imagen Docker, en tres jobs consecutivos: construir -> escanear -> publicar.
   #    La imagen se exporta como artefacto: lo que se escanea y se publica es EXACTAMENTE lo construido.
   # ──────────────────────────────────────────────────────────────────────────
@@ -477,7 +497,8 @@ jobs:
             fi
           done
 
-      - name: Smoke test funcional (health, seguridad JWT, CRUD, GeoJSON)
+      # Pruebas de aceptación: si fallan, no se llega a producción (deploy-eks depende de este job)
+      - name: Pruebas de aceptación en staging (health, seguridad JWT, CRUD, GeoJSON)
         run: bash scripts/smoke-test.sh "http://localhost:${GATEWAY_PORT}"
 
       - name: Verificar métricas (disponibles dentro de la red, bloqueadas en el gateway)
@@ -639,7 +660,7 @@ jobs:
           echo "::error::El balanceador no respondió en 10 minutos"
           exit 1
 
-      - name: Smoke test en producción
+      - name: Pruebas de aceptación en producción
         env:
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
         run: bash scripts/smoke-test.sh "$APP_URL"
