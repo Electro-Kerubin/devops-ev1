@@ -236,7 +236,8 @@ flowchart LR
 Requisitos: Java 21, Maven 3.9+, Docker con Compose v2.
 
 ```bash
-# Compilar, probar y verificar cobertura (mismo comando que usa el pipeline)
+# Compilar, probar y verificar cobertura (mismo comando que usa el pipeline).
+# Incluye las pruebas de integración, que levantan PostgreSQL en un contenedor: requiere Docker encendido
 mvn clean verify
 
 # Levantar todo (gateway nginx + 2 réplicas + PostgreSQL)
@@ -283,14 +284,25 @@ flowchart LR
 | `validate-k8s` | Renderiza `k8s/` y valida esquemas, incluidos los CRDs de Istio | Un manifiesto es inválido |
 | `secret-scan` | gitleaks sobre todo el historial | Se detecta un secreto |
 | `policy-audit` | 13 controles de cumplimiento | Falla cualquier control |
+| `commit-lint` | Solo en Pull Requests: sus commits siguen Conventional Commits | Un commit no cumple el formato |
 | `build-image` | Construye la imagen (con pruebas) | Falla el build |
 | `scan-image` | Snyk Container | Vulnerabilidad **critical** |
 | `publish-image` | Publica la imagen ya escaneada | Falla el push |
-| `deploy` | Staging con Docker Compose: trazabilidad, smoke test, métricas y escalado | Falla cualquier verificación |
+| `deploy` | Staging con Docker Compose: trazabilidad, **pruebas de aceptación**, métricas y escalado. Si fallan, no se llega a producción | Falla cualquier verificación |
 | `deploy-eks` | Observabilidad, despliegue en EKS, smoke test y gate de errores | Falla cualquier paso (hace **rollback**) |
 | `notify-failure` | Abre un issue con los jobs fallidos | (Solo se ejecuta ante fallas fuera de un PR) |
 
 La imagen se construye, escanea y publica en jobs separados y viaja como artefacto: lo escaneado es exactamente lo publicado.
+
+### Tipos de prueba
+
+| Tipo | Cantidad | Dónde corre | Qué verifica |
+|---|:-:|---|---|
+| Unitarias (JUnit, Mockito, MockMvc) | 87 | Etapa `test` del Dockerfile y job `test` | Servicios, controladores y seguridad aislados, con cobertura mínima de 80 % |
+| Integración (Testcontainers) | 5 | Job `test` (`mvn verify`, plugin failsafe) | La aplicación completa contra un PostgreSQL real: seguridad JWT, JPA, Flyway, GeoJSON e integridad referencial |
+| Aceptación (`scripts/smoke-test.sh`) | 6 pasos | Staging y producción, antes de dar por buena la versión | Salud, rechazo sin token (403) y con token inválido (401), CRUD y GeoJSON sobre el servicio desplegado |
+
+Las pruebas de integración no corren dentro de la construcción de la imagen porque esa etapa no tiene Docker; por eso se separan de las unitarias (`*IT.java` frente a `*Test.java`).
 
 ## 2.5 Observabilidad
 
@@ -305,7 +317,7 @@ El monitoreo responde si el sistema funciona; la observabilidad permite explicar
 | Errores | Filtros de métrica sobre logs `ERROR` y `WARN` | Dashboard y alarma |
 | Disponibilidad | Sondas de Kubernetes y réplicas en ejecución | Dashboard y alarma |
 | Trazas distribuidas | Istio → Jaeger | `istioctl dashboard jaeger` |
-| Pipeline (duración, lead time, fallos, cobertura) | `publish-metrics.sh` → CloudWatch | Dashboard CloudWatch |
+| Pipeline (tiempo de build, de pruebas y de CI, duración del despliegue, lead time, fallos, cobertura) | `publish-metrics.sh` → CloudWatch | Dashboard CloudWatch |
 
 **Alarmas** (a SNS, tema `NotificacionPorCorreo`): CPU de nodos ≥ 80 %, CPU de la aplicación ≥ 80 % de su límite, 3 o más reinicios, menos de 2 réplicas y 5 o más errores en 5 minutos.
 
@@ -327,6 +339,25 @@ Las consolas **no se exponen a internet**: se abren con `istioctl dashboard kial
 Controles de la auditoría: C01 versiones fijas · C02 requests y limits · C03 sin privilegios · C04 sondas · C05 sin secretos en manifiestos · C06 secretos solo por entorno · C07 imagen no-root · C08 excepciones vigentes · C09 workflows con permisos mínimos · C10 Dependabot · C11 mTLS estricto · C12 ruleset coherente con el pipeline · C13 protección de ramas activa.
 
 **Excepción documentada:** `jaxb-core` 4.0.9 (XXE, alto) en [`.snyk`](.snyk), sin versión corregida y no alcanzable; vence el 2027-01-31 y la auditoría falla cuando expire.
+
+### Controles de la auditoría y normas de referencia
+
+Referencias orientativas para vincular cada control con normas y guías del sector. Confirma su aplicabilidad con el material de la asignatura.
+
+| Control | Norma o guía de referencia |
+|---|---|
+| C01 Imágenes con versión fija | OWASP Top 10 2021 A06 (componentes vulnerables y desactualizados); NIST SP 800-190 (seguridad de contenedores); NIST SSDF PW.4 |
+| C02 Requests y limits | NIST SP 800-190 (aislamiento de recursos); CIS Kubernetes Benchmark |
+| C03 Contenedores sin privilegios | Kubernetes Pod Security Standards (perfil *restricted*); CIS Docker Benchmark; NIST SP 800-190 |
+| C04 Sondas de disponibilidad | Buena práctica de Kubernetes (*probes*); sin norma formal asociada |
+| C05 y C06 Sin secretos en manifiestos ni valores por defecto | OWASP ASVS v4 V2.10.4; CWE-798 (credenciales incrustadas); NIST SSDF PS.1 |
+| C07 Imagen con usuario sin privilegios | CIS Docker Benchmark (sección de imágenes y construcción) |
+| C08 Excepciones vigentes y justificadas | NIST SSDF RV.2; ISO/IEC 27001:2022 A.8.8 (gestión de vulnerabilidades técnicas) |
+| C09 Workflows con permisos mínimos y acciones versionadas | OpenSSF Scorecard (*Token-Permissions* y *Pinned-Dependencies*); guía de endurecimiento de GitHub Actions |
+| C10 Actualización automática de dependencias | OWASP Top 10 2021 A06; NIST SSDF RV.1; ISO/IEC 27001:2022 A.8.8 |
+| C11 Namespace restringido y mTLS estricto | NIST SP 800-207 (Zero Trust); NIST SP 800-190 |
+| C12 y C13 Protección de ramas | NIST SSDF PS.1; ISO/IEC 27001:2022 A.8.4 (acceso al código fuente) y A.8.32 (gestión de cambios); OpenSSF Scorecard (*Branch-Protection*) |
+| Snyk, SonarCloud y gitleaks en el pipeline | OWASP Top 10 2021 A06; NIST SSDF PW.7 y PW.8; CWE-798 |
 
 ## 2.7 Despliegue en AWS paso a paso
 
@@ -433,4 +464,18 @@ La declaración y cita del uso de inteligencia artificial está en el [informe](
 
 ## 2.12 Mapa de la rúbrica del examen (EFT)
 
-_(se completa a medida que se cierran las brechas)_
+| IE | Qué se pide | Dónde está |
+|---|---|---|
+| IE1 Modelos de ramificación | Identificar modelos y su aplicabilidad | [Comparación de GitFlow, GitHub Flow y trunk-based](docs/flujo-de-trabajo-git.md#1-modelos-de-ramificación) |
+| IE2 Ramas estructuradas y justificadas | Estrategia de ramas y su justificación | [Ramas del proyecto](docs/flujo-de-trabajo-git.md#2-modelo-usado-en-este-proyecto) y la justificación escrita por el autor en ese mismo apartado |
+| IE3 Flujo colaborativo con Git | Comandos y trazabilidad | [Ciclos de feature y hotfix](docs/flujo-de-trabajo-git.md#3-ciclo-de-una-feature) y [evidencia en el historial](docs/flujo-de-trabajo-git.md#evidencia-en-el-repositorio) |
+| IE4 Flujos DevOps | CI/CD completo | [Pipeline](#24-pipeline-cicd) y [arquitectura](#22-arquitectura) |
+| IE5 Convenciones | Commits, ramas, PR y normas | [`CONTRIBUTING.md`](CONTRIBUTING.md), [plantilla de PR](.github/pull_request_template.md) y el job `commit-lint` |
+| IE6 Contenedores | Dockerfile y buenas prácticas | [Contenedores y orquestación](#28-contenedores-y-orquestación) y [`Dockerfile`](Dockerfile) |
+| IE7 Pruebas en CI | Unitarias e integración | [Tipos de prueba](#tipos-de-prueba) |
+| IE8 Escalabilidad y seguridad | Autoscaling, balanceo, escaneo y secretos | HPA y balanceo en [Contenedores y orquestación](#28-contenedores-y-orquestación); [cumplimiento y bloqueos](#26-cumplimiento-y-bloqueos) |
+| IE9 Despliegue y trazabilidad | Despliegue automático trazable | [Trazabilidad](#29-trazabilidad) |
+| IE10 Orquestación | Kubernetes y Compose | [Contenedores y orquestación](#28-contenedores-y-orquestación) |
+| IE11 Monitoreo y logging | Métricas, logs, trazas y alertas | [Observabilidad](#25-observabilidad) |
+| IE12 Métricas y dashboards | Build, cobertura, errores y disponibilidad | [Observabilidad](#25-observabilidad) y [`dashboard.json`](observability/aws/dashboard.json) |
+| IE13 Cumplimiento y auditoría | Auditoría automatizada y normas | [Controles y normas de referencia](#controles-de-la-auditoría-y-normas-de-referencia) y [`audit_compliance.py`](scripts/audit_compliance.py) |
