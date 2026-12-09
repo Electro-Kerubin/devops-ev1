@@ -1,5 +1,6 @@
 package org.sanosysalvos.security;
 
+import io.jsonwebtoken.Jwts;
 import jakarta.servlet.FilterChain;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -92,5 +93,26 @@ class JwtFilterTest {
 
         assertEquals(401, response.getStatus());
         assertNull(SecurityContextHolder.getContext().getAuthentication());
+    }
+
+    /**
+     * SNYK-JAVA-IOJSONWEBTOKEN-23387390: jjwt-impl descomprime sin límite el contenido de un JWE (cifrado) con
+     * el encabezado "zip". El servicio solo acepta tokens firmados (parseSignedClaims) y no tiene clave de
+     * descifrado, por lo que un JWE comprimido se rechaza antes de llegar a descomprimir nada.
+     */
+    @Test
+    void tokenCifradoYComprimido_debeResponder401SinDescomprimir() throws Exception {
+        String jwe = Jwts.builder()
+                .subject("atacante")
+                .compressWith(Jwts.ZIP.DEF)
+                .encryptWith(Jwts.ENC.A256GCM.key().build(), Jwts.ENC.A256GCM)
+                .compact();
+        request.addHeader("Authorization", "Bearer " + jwe);
+
+        jwtFilter.doFilterInternal(request, response, chain);
+
+        assertEquals(401, response.getStatus());
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+        verify(chain, never()).doFilter(any(), any());
     }
 }
