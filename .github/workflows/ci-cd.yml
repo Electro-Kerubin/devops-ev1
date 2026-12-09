@@ -556,6 +556,7 @@ jobs:
       name: production
     permissions:
       contents: read
+      actions: read               # duración de los jobs, para las métricas de build
       id-token: write             # credenciales temporales de AWS por OIDC, sin claves guardadas
     env:
       APP_IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/${{ secrets.DOCKERHUB_REPONAME }}:${{ needs.publish-image.outputs.tag }}
@@ -695,6 +696,7 @@ jobs:
         if: always() && steps.aws.outcome == 'success'
         env:
           DEPLOY_STATUS: ${{ job.status == 'success' && 'success' || 'failure' }}
+          GITHUB_TOKEN: ${{ github.token }}
           JACOCO_CSV: ${{ runner.temp }}/jacoco/jacoco.csv
         run: |
           COMMIT_TIME=$(git log -1 --format=%ct) bash scripts/publish-metrics.sh
