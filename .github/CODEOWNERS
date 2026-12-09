@@ -1,0 +1,7 @@
+# Responsables de revisión por área. El último patrón que coincide tiene prioridad.
+*                       @Electro-Kerubin
+/.github/               @Electro-Kerubin
+/k8s/                   @Electro-Kerubin
+/infra/                 @Electro-Kerubin
+/observability/         @Electro-Kerubin
+/src/                   @Electro-Kerubin
